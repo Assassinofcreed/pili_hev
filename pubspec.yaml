@@ -51,9 +51,7 @@ dependencies:
       path: cached_network_image
       ref: develop
   canvas_danmaku:
-    git:
-      url: https://github.com/bggRGjQaUbCoE/canvas_danmaku.git
-      ref: main
+    path: third_party/canvas_danmaku
   catcher_2:
     git:
       url: https://github.com/My-Responsitories/catcher_2.git
@@ -110,9 +108,7 @@ dependencies:
       url: https://github.com/bggRGjQaUbCoE/font_awesome_flutter.git
       ref: v10.9.0
   get:
-    git:
-      url: https://github.com/bggRGjQaUbCoE/getx.git
-      ref: dev
+    path: third_party/getx
   hive_ce: ^2.19.3
   html: ^0.15.4
   http2: ^2.3.1

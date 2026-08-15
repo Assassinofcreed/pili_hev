@@ -10,6 +10,12 @@
 - Upstream dependency compatibility: `file_picker` 12 returns `Uri` from `saveFile`. Desktop image/file saving now uses `File.fromUri` or `Uri.toFilePath` at the three affected call sites. This is required for the freshly fetched upstream dependency set to compile and does not change the save-dialog behavior.
 - Validation: dependency resolution finished with no tracked lock-file change; application-source analysis has 0 errors and 0 warnings (34 upstream info diagnostics); `git diff --check` passed; `assembleRelease -Pkotlin.incremental=false` succeeded in 4m 3s. APK: 68,052,380 bytes, SHA-256 `7EE78FC2C187C007DE36689A968A9650665F7C6357B8CDAE577AB2DA5894057C`. The non-incremental flag remains necessary for the machine's cross-drive Pub-cache layout.
 
+### Patched dependency overrides
+
+- The upstream dependency versions remain unchanged: `canvas_danmaku` 0.2.6 is based on upstream revision `697d4516df2fc3ba7417c7ce9aba079d34ba13e5`, and GetX 4.7.2 is based on `388fcb22ef24ac0a693949148d29fa6b4922159f`.
+- `pubspec.yaml` points only these two packages to tracked sources under `third_party/`. The canvas patch adds optional per-item font sizing and native count-marker placement needed by merged danmaku. The GetX patch delegates `Transition.native` to Flutter's active `PageTransitionsTheme`, which is required by the opt-in predictive-back bridge.
+- Analyzer exclusions cover only dependency-owned tests and examples. The application and both dependency `lib` trees were analyzed together with 0 errors and 0 warnings; the remaining 49 diagnostics are info-level findings already present in upstream application or dependency code. `git diff --check` passed.
+
 ## 2026-07-13 - 从 PiliNara 定制迁移至 PiliPlus 2.1.0
 
 - PiliPlus 上游基线：`c1aeaca09e24f67e75685c7744fd1aa0a94b439a`（Release 2.1.0）。
