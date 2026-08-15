@@ -4,9 +4,16 @@ import 'dart:ui' as ui;
 
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
-import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
+import 'package:flutter/foundation.dart'
+    show
+        ValueListenable,
+        ValueNotifier,
+        debugPrint,
+        kDebugMode,
+        visibleForTesting;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter/rendering.dart'
+    show RenderBox, RenderObject, RenderRepaintBoundary;
 import 'package:flutter/scheduler.dart';
 import 'package:get/get_navigation/src/routes/default_route.dart';
 
@@ -105,10 +112,39 @@ final class SeamlessVideoTransitionCoordinator {
   final Set<_SeamlessVideoTransitionSourceState> _sources = {};
   final Map<String, _ActiveSeamlessVideoTransition> _activeTransitions = {};
   Offset? _lastPointerPosition;
+  int? _lastPointerId;
+  Duration? _lastPointerTimeStamp;
+  _SeamlessVideoTransitionSourceState? _lastPointerSource;
   bool _reattachScheduled = false;
 
+  @visibleForTesting
+  bool? debugEnabledOverride;
+
   void recordPointerDown(PointerDownEvent event) {
+    if (_lastPointerId != event.pointer ||
+        _lastPointerTimeStamp != event.timeStamp) {
+      _lastPointerSource = null;
+    }
+    _lastPointerId = event.pointer;
+    _lastPointerTimeStamp = event.timeStamp;
     _lastPointerPosition = event.position;
+  }
+
+  void _recordSourcePointerDown(
+    _SeamlessVideoTransitionSourceState source,
+    PointerDownEvent event,
+  ) {
+    _lastPointerId = event.pointer;
+    _lastPointerTimeStamp = event.timeStamp;
+    _lastPointerPosition = event.position;
+    _lastPointerSource = source;
+  }
+
+  void _clearPointerSelection() {
+    _lastPointerId = null;
+    _lastPointerTimeStamp = null;
+    _lastPointerPosition = null;
+    _lastPointerSource = null;
   }
 
   void _register(_SeamlessVideoTransitionSourceState source) {
@@ -118,6 +154,9 @@ final class SeamlessVideoTransitionCoordinator {
 
   void _unregister(_SeamlessVideoTransitionSourceState source) {
     _sources.remove(source);
+    if (identical(_lastPointerSource, source)) {
+      _lastPointerSource = null;
+    }
     var needsReattach = false;
     for (final transition in _activeTransitions.values) {
       if (identical(transition.source, source)) {
@@ -159,21 +198,41 @@ final class SeamlessVideoTransitionCoordinator {
   }
 
   Future<String?> prepare(String? cover) async {
-    if (!Pref.seamlessVideoTransition || cover == null || cover.isEmpty) {
+    if (!(debugEnabledOverride ?? Pref.seamlessVideoTransition) ||
+        cover == null ||
+        cover.isEmpty) {
       return null;
     }
 
-    final source = _findSource(cover, anchor: _lastPointerPosition);
+    final anchor = _lastPointerPosition;
+    final preferredSource = _lastPointerSource;
+    _clearPointerSelection();
+    final source = _findSource(
+      cover,
+      anchor: anchor,
+      preferredSource: preferredSource,
+    );
     if (source == null) {
+      _debugLog('prepare: no painted source for cover ${cover.hashCode}');
       return null;
     }
-    final sourceRect = source.globalRect;
+    final sourceRect = source.globalPaintRect;
     if (sourceRect == null) {
+      _debugLog('prepare: selected source stopped painting');
       return null;
     }
     final snapshot = await source.capture();
-    if (snapshot == null || !source.mounted || source.widget.cover != cover) {
+    final currentRect = source.globalPaintRect;
+    if (snapshot == null ||
+        !source.mounted ||
+        source.widget.cover != cover ||
+        currentRect == null) {
       snapshot?.dispose();
+      _debugLog(
+        snapshot == null
+            ? 'prepare: source snapshot failed'
+            : 'prepare: source changed or stopped painting during capture',
+      );
       return null;
     }
 
@@ -183,15 +242,15 @@ final class SeamlessVideoTransitionCoordinator {
     _activeTransitions[tag] = _ActiveSeamlessVideoTransition(
       tag: tag,
       cover: cover,
-      anchor: sourceRect.center,
+      anchor: currentRect.center,
       borderRadius: source.widget.borderRadius,
       snapshot: snapshot,
       source: source,
     );
     source._activateHero(tag);
 
-    await SchedulerBinding.instance.endOfFrame;
-    if (!ensureSource(tag)) {
+    if (!await source._waitForHeroBuild(tag) || !ensureSource(tag)) {
+      _debugLog('prepare: source Hero was not ready before route push');
       complete(tag);
       return null;
     }
@@ -228,6 +287,21 @@ final class SeamlessVideoTransitionCoordinator {
     transition?.snapshot.dispose();
   }
 
+  @visibleForTesting
+  Offset? debugTransitionAnchor(String? tag) => _activeTransitions[tag]?.anchor;
+
+  @visibleForTesting
+  int get debugRegisteredSourceCount => _sources.length;
+
+  @visibleForTesting
+  void debugReset() {
+    for (final tag in _activeTransitions.keys.toList(growable: false)) {
+      complete(tag);
+    }
+    _clearPointerSelection();
+    debugEnabledOverride = null;
+  }
+
   bool ensureSource(String? tag) {
     if (tag == null) {
       return false;
@@ -237,7 +311,15 @@ final class SeamlessVideoTransitionCoordinator {
       return false;
     }
     final currentSource = transition.source;
-    if (currentSource?.mounted == true && currentSource?._tag == tag) {
+    if (currentSource != null &&
+        currentSource.mounted &&
+        currentSource._tag == tag &&
+        _candidateRect(
+              currentSource,
+              transition.cover,
+              activeTag: tag,
+            ) !=
+            null) {
       return true;
     }
 
@@ -262,32 +344,56 @@ final class SeamlessVideoTransitionCoordinator {
     String cover, {
     required Offset? anchor,
     String? activeTag,
+    _SeamlessVideoTransitionSourceState? preferredSource,
   }) {
+    if (preferredSource != null &&
+        _candidateRect(preferredSource, cover, activeTag: activeTag) != null) {
+      return preferredSource;
+    }
+
     _SeamlessVideoTransitionSourceState? bestSource;
     var bestDistance = double.infinity;
+    final effectiveAnchor = anchor?.isFinite == true ? anchor : null;
 
     for (final source in _sources) {
-      if (!source.mounted ||
-          (source._tag != null && source._tag != activeTag) ||
-          source.widget.cover != cover) {
-        continue;
-      }
-      final rect = source.globalRect;
-      if (rect == null || rect.isEmpty) {
-        continue;
-      }
-      final screen = Offset.zero & MediaQuery.sizeOf(source.context);
-      if (!rect.overlaps(screen)) {
+      final rect = _candidateRect(source, cover, activeTag: activeTag);
+      if (rect == null) {
         continue;
       }
 
-      final distance = anchor == null ? 0.0 : _distanceSquared(anchor, rect);
-      if (distance < bestDistance) {
+      final distance = effectiveAnchor == null
+          ? 0.0
+          : _distanceSquared(effectiveAnchor, rect);
+      if (bestSource == null || distance <= bestDistance) {
         bestDistance = distance;
         bestSource = source;
       }
     }
     return bestSource;
+  }
+
+  Rect? _candidateRect(
+    _SeamlessVideoTransitionSourceState source,
+    String cover, {
+    String? activeTag,
+  }) {
+    if (!source.mounted ||
+        (source._tag != null && source._tag != activeTag) ||
+        source.widget.cover != cover) {
+      return null;
+    }
+    final rect = source.globalPaintRect;
+    if (rect == null) {
+      return null;
+    }
+    final screen = Offset.zero & MediaQuery.sizeOf(source.context);
+    return screen.isFinite && rect.overlaps(screen) ? rect : null;
+  }
+
+  static void _debugLog(String message) {
+    if (kDebugMode) {
+      debugPrint('[SeamlessVideoTransition] $message');
+    }
   }
 
   static double _distanceSquared(Offset point, Rect rect) {
@@ -346,8 +452,12 @@ class _SeamlessVideoTransitionSourceState
     extends State<SeamlessVideoTransitionSource> {
   final _captureKey = GlobalKey();
   String? _tag;
+  String? _builtTag;
 
   Future<ui.Image?> capture() async {
+    if (globalPaintRect == null) {
+      return null;
+    }
     final renderObject =
         _captureKey.currentContext?.findRenderObject()
             as RenderRepaintBoundary?;
@@ -372,14 +482,31 @@ class _SeamlessVideoTransitionSourceState
     }
   }
 
-  Rect? get globalRect {
+  Rect? get globalPaintRect {
     final renderObject = context.findRenderObject();
     if (renderObject is! RenderBox ||
         !renderObject.attached ||
         !renderObject.hasSize) {
       return null;
     }
-    return renderObject.localToGlobal(Offset.zero) & renderObject.size;
+    try {
+      RenderObject child = renderObject;
+      RenderObject? parent = child.parent;
+      while (parent != null) {
+        if (!parent.paintsChild(child)) {
+          return null;
+        }
+        child = parent;
+        parent = parent.parent;
+      }
+      final rect = MatrixUtils.transformRect(
+        renderObject.getTransformTo(null),
+        Offset.zero & renderObject.size,
+      );
+      return rect.isFinite && !rect.isEmpty ? rect : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   @override
@@ -403,24 +530,48 @@ class _SeamlessVideoTransitionSourceState
   }
 
   void _activateHero(String tag) {
-    if (mounted) {
+    if (mounted && _tag != tag) {
+      _builtTag = null;
       setState(() => _tag = tag);
     }
   }
 
+  Future<bool> _waitForHeroBuild(String tag) async {
+    for (var frame = 0; frame < 2; frame++) {
+      await SchedulerBinding.instance.endOfFrame;
+      if (!mounted || _tag != tag) {
+        return false;
+      }
+      if (_builtTag == tag && globalPaintRect != null) {
+        return true;
+      }
+      SchedulerBinding.instance.ensureVisualUpdate();
+    }
+    return false;
+  }
+
   void _deactivateHero(String tag) {
     if (mounted && _tag == tag) {
-      setState(() => _tag = null);
+      setState(() {
+        _tag = null;
+        _builtTag = null;
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final frame = _SeamlessCoverFrame(
-      borderRadius: widget.borderRadius,
-      child: RepaintBoundary(key: _captureKey, child: widget.child),
+    final frame = Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (event) => SeamlessVideoTransitionCoordinator.instance
+          ._recordSourcePointerDown(this, event),
+      child: _SeamlessCoverFrame(
+        borderRadius: widget.borderRadius,
+        child: RepaintBoundary(key: _captureKey, child: widget.child),
+      ),
     );
     if (_tag case final tag?) {
+      _builtTag = tag;
       return Hero(
         tag: tag,
         createRectTween: _createRectTween,
@@ -431,6 +582,7 @@ class _SeamlessVideoTransitionSourceState
         child: frame,
       );
     }
+    _builtTag = null;
     return frame;
   }
 }

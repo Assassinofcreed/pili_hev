@@ -184,6 +184,7 @@ class _HistoryPageState extends State<HistoryPage>
   }
 
   AppBar get _buildAppBar => AppBar(
+    primary: !widget.isMainTab,
     centerTitle: widget.isMainTab,
     title: const Text('观看记录'),
     actions: [

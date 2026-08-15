@@ -183,8 +183,8 @@ class _LaterPageState extends State<LaterPage>
         ),
       ],
       child: AppBar(
-        centerTitle: false,
-        titleSpacing: widget.isMainTab ? 24 : null,
+        primary: !widget.isMainTab,
+        centerTitle: widget.isMainTab,
         title: const Text('稍后再看'),
         actions: [
           IconButton(

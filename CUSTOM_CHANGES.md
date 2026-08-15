@@ -42,6 +42,14 @@
 - Main files: `lib/models/common/nav_bar_config.dart`, `lib/models/common/dynamic/dynamics_type.dart`, `lib/models/common/mine_action_type.dart`, `lib/models/common/mine_card_type.dart`, `lib/pages/main/`, `lib/pages/dynamics/`, `lib/pages/mine/`, `lib/pages/fav/`, `lib/pages/later/`, `lib/pages/history/view.dart`, `lib/common/widgets/floating_navigation_bar.dart`, and the bar settings/storage-key files.
 - Validation: full Flutter 3.47 analysis of `lib` reported 0 errors and 0 warnings; all 34 remaining info diagnostics are present in the upstream baseline. `git diff --check` passed. Runtime navigation, nested-tab refresh, and empty-selection behavior remain pending on a device.
 
+### Main-tab AppBar alignment and safe-area correction
+
+- Upstream baseline: `71ed689a259cd0e2ff5b482873b63230978fcd71`. Upstream still treats Favorites, Watch Later, and History as standalone routes whose AppBars own the top safe-area inset and do not share one main-navigation title alignment.
+- When these pages are mounted as local main-navigation destinations, their AppBars disable their own primary top inset because `MainLayout` already applies the device status-bar padding. This removes the duplicated blank area above the titles, including the oversized Favorites header in landscape tablet mode.
+- Main-navigation titles are centered consistently. Standalone Favorites, Watch Later, and History routes retain `primary: true` and their original upstream title alignment, so their status-bar avoidance and route layout remain unchanged. No setting, storage format, list behavior, or global main-page padding is changed.
+- Files: `lib/pages/fav/view.dart`, `lib/pages/later/view.dart`, and `lib/pages/history/view.dart`.
+- Validation: Flutter 3.47 formatting and targeted analysis of all three page views reported no issues; `git diff --check` passed; `assembleRelease -Pkotlin.incremental=false` succeeded in 1m 27s. APK: `build/app/outputs/flutter-apk/app-release.apk`, 68,413,504 bytes, SHA-256 `DDCCB459C366BA99DEEA284948BB1F4CD567874F8313861A7E2DD1BE47DB215E`; APK Signature Scheme v2 verification passed. A connected tablet was detected, but Android rejected the replacement install with `INSTALL_FAILED_ABORTED: User rejected permissions`, so final landscape visual verification remains pending.
+
 ### Cover long-press and seamless video transition
 
 - Long-press-to-Watch-Later remains opt-in (`longPressVideoToView=false`). With a valid `aid` or `bvid`, the existing PiliPlus `UserHttp.toViewLater` path is used; when disabled or no video identifier is available, the latest upstream cover preview/save dialog remains unchanged.
