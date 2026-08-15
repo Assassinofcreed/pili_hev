@@ -5,16 +5,20 @@ import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/fav_type.dart';
 import 'package:PiliPlus/pages/fav/article/controller.dart';
 import 'package:PiliPlus/pages/fav/cheese/controller.dart';
+import 'package:PiliPlus/pages/fav/main_tab_controller.dart';
 import 'package:PiliPlus/pages/fav/topic/controller.dart';
 import 'package:PiliPlus/pages/fav/video/controller.dart';
 import 'package:PiliPlus/pages/fav_folder_sort/view.dart';
+import 'package:PiliPlus/pages/main/main_tab_action_controller.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 class FavPage extends StatefulWidget {
-  const FavPage({super.key});
+  const FavPage({super.key, this.isMainTab = false});
+
+  final bool isMainTab;
 
   @override
   State<FavPage> createState() => _FavPageState();
@@ -24,9 +28,22 @@ class _FavPageState extends State<FavPage> with SingleTickerProviderStateMixin {
   late final TabController _tabController;
   final FavController _favController = Get.put(FavController());
   late final RxBool _showVideoFavMenu;
+  late final FavMainTabController? _mainTabController;
+  late final MainTabActionController? _mainTabActionController;
 
   void listener() {
     _showVideoFavMenu.value = _tabController.index == 0;
+    _mainTabController?.selectTab(_tabController.index);
+  }
+
+  Future<void> _handleMainTabActions(Set<MainTabAction> actions) async {
+    if (actions.contains(MainTabAction.scrollToTop)) {
+      _mainTabController?.toTopCurrent();
+    }
+    if (actions.contains(MainTabAction.refresh)) {
+      await WidgetsBinding.instance.endOfFrame;
+      _mainTabController?.refreshCurrent();
+    }
   }
 
   @override
@@ -34,16 +51,29 @@ class _FavPageState extends State<FavPage> with SingleTickerProviderStateMixin {
     super.initState();
     int initialIndex = Get.arguments is int ? Get.arguments as int : 0;
     _showVideoFavMenu = (initialIndex == 0).obs;
+    _mainTabController = widget.isMainTab
+        ? Get.find<FavMainTabController>()
+        : null;
+    _mainTabActionController = widget.isMainTab
+        ? Get.find<MainTabActionController>()
+        : null;
+    _mainTabController?.selectTab(initialIndex);
     _tabController = TabController(
       length: FavTabType.values.length,
       vsync: this,
       initialIndex: initialIndex,
     );
     _tabController.addListener(listener);
+    _mainTabActionController?.register(
+      type: .fav,
+      owner: this,
+      handler: _handleMainTabActions,
+    );
   }
 
   @override
   void dispose() {
+    _mainTabActionController?.unregister(type: .fav, owner: this);
     _tabController
       ..removeListener(listener)
       ..dispose();
@@ -54,6 +84,7 @@ class _FavPageState extends State<FavPage> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     return SimpleScaffold(
       appBar: AppBar(
+        centerTitle: widget.isMainTab,
         title: const Text('我的收藏'),
         actions: [
           Obx(

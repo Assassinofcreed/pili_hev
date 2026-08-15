@@ -5,6 +5,7 @@ import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/fav/fav_article/item.dart';
 import 'package:PiliPlus/pages/fav/article/controller.dart';
 import 'package:PiliPlus/pages/fav/article/widget/item.dart';
+import 'package:PiliPlus/utils/extension/programmatic_refresh_ext.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -29,6 +30,7 @@ class _FavArticlePageState extends State<FavArticlePage>
   Widget build(BuildContext context) {
     super.build(context);
     return refreshIndicator(
+      key: _favArticleController.programmaticRefreshKey,
       onRefresh: _favArticleController.onRefresh,
       child: CustomScrollView(
         controller: _favArticleController.scrollController,

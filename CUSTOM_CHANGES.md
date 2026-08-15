@@ -32,6 +32,16 @@
 - Files: `lib/pages/danmaku/controller.dart`, `lib/pages/danmaku/view.dart`, `lib/pages/setting/models/extra_settings.dart`, `lib/pages/setting/pages/danmaku_merge_setting.dart`, `lib/utils/danmaku_merge/`, `lib/utils/storage_key.dart`, `lib/utils/storage_pref.dart`, `assets/danmaku_merge/`, and `pubspec.yaml`.
 - Validation: Flutter 3.47 targeted analysis of the player integration, settings page, merge implementation, storage accessors, and local canvas library reported no issues; `git diff --check` passed. Runtime weak-network and high-density danmaku verification remains pending on a device.
 
+### Navigation, Dynamics, and Mine customization
+
+- Main navigation keeps the upstream Flutter 3.47 `MainLayout`, native `TabBarView`/`PageView`, patched `NavigationDrawer`, and safe-area handling. Favorites, Watch Later, and History are opt-in destinations alongside the default Home, Dynamics, and Mine entries; invalid or empty stored configuration falls back safely, and at least one destination is required by the editor.
+- Switching to Favorites, Watch Later, or History dispatches a page-owned refresh after the active page settles. Repeating the active destination scrolls its current child to the top. Favorites tracks nested PGC/note tabs, and refresh indicators are keyed without replacing the latest upstream PGC and scaffold layouts.
+- Dynamic tabs remain selectable and sortable with at least one retained. The publish `+` action is removed while left/right drawer controls remain available. Mine quick actions and content cards remain independently selectable and sortable; an explicitly saved empty list stays empty.
+- The Watch Later `播放全部` FAB remains removed. Its latest upstream `SimpleScaffold`, multi-select app bar, search/sort/clear actions, and tab implementation are preserved.
+- Horizontal adaptation selects the 130 logical-pixel labeled drawer regardless of the device's tablet classification; the regular rail is constrained to 80 logical pixels. The floating bottom bar compresses destination cells within the safe screen width, including six destinations.
+- Main files: `lib/models/common/nav_bar_config.dart`, `lib/models/common/dynamic/dynamics_type.dart`, `lib/models/common/mine_action_type.dart`, `lib/models/common/mine_card_type.dart`, `lib/pages/main/`, `lib/pages/dynamics/`, `lib/pages/mine/`, `lib/pages/fav/`, `lib/pages/later/`, `lib/pages/history/view.dart`, `lib/common/widgets/floating_navigation_bar.dart`, and the bar settings/storage-key files.
+- Validation: full Flutter 3.47 analysis of `lib` reported 0 errors and 0 warnings; all 34 remaining info diagnostics are present in the upstream baseline. `git diff --check` passed. Runtime navigation, nested-tab refresh, and empty-selection behavior remain pending on a device.
+
 ## 2026-07-13 - 从 PiliNara 定制迁移至 PiliPlus 2.1.0
 
 - PiliPlus 上游基线：`c1aeaca09e24f67e75685c7744fd1aa0a94b439a`（Release 2.1.0）。

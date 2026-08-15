@@ -12,15 +12,18 @@ import 'package:PiliPlus/models_new/history/list.dart';
 import 'package:PiliPlus/pages/history/base_controller.dart';
 import 'package:PiliPlus/pages/history/controller.dart';
 import 'package:PiliPlus/pages/history/widgets/item.dart';
+import 'package:PiliPlus/pages/main/main_tab_action_controller.dart';
+import 'package:PiliPlus/utils/extension/programmatic_refresh_ext.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 class HistoryPage extends StatefulWidget {
-  const HistoryPage({super.key, this.type});
+  const HistoryPage({super.key, this.type, this.isMainTab = false});
 
   final String? type;
+  final bool isMainTab;
 
   @override
   State<HistoryPage> createState() => _HistoryPageState();
@@ -29,6 +32,7 @@ class HistoryPage extends StatefulWidget {
 class _HistoryPageState extends State<HistoryPage>
     with AutomaticKeepAliveClientMixin, GridMixin {
   late final HistoryController _historyController;
+  late final MainTabActionController? _mainTabActionController;
 
   @override
   void initState() {
@@ -37,6 +41,27 @@ class _HistoryPageState extends State<HistoryPage>
       HistoryController(widget.type),
       tag: widget.type ?? 'all',
     );
+    _mainTabActionController = widget.isMainTab
+        ? Get.find<MainTabActionController>()
+        : null;
+    _mainTabActionController?.register(
+      type: .history,
+      owner: this,
+      handler: _handleMainTabActions,
+    );
+  }
+
+  Future<void> _handleMainTabActions(Set<MainTabAction> actions) async {
+    if (actions.contains(MainTabAction.scrollToTop)) {
+      currCtr().scrollController.animToTop();
+    }
+    if (actions.contains(MainTabAction.refresh)) {
+      await WidgetsBinding.instance.endOfFrame;
+      final controller = currCtr();
+      if (!controller.isLoading) {
+        await controller.showProgrammaticRefresh();
+      }
+    }
   }
 
   HistoryController currCtr([int? index]) {
@@ -53,6 +78,7 @@ class _HistoryPageState extends State<HistoryPage>
 
   @override
   void dispose() {
+    _mainTabActionController?.unregister(type: .history, owner: this);
     Get.delete<HistoryBaseController>();
     super.dispose();
   }
@@ -62,6 +88,7 @@ class _HistoryPageState extends State<HistoryPage>
     super.build(context);
     final padding = MediaQuery.viewPaddingOf(context);
     Widget child = refreshIndicator(
+      key: _historyController.programmaticRefreshKey,
       onRefresh: _historyController.onRefresh,
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -157,6 +184,7 @@ class _HistoryPageState extends State<HistoryPage>
   }
 
   AppBar get _buildAppBar => AppBar(
+    centerTitle: widget.isMainTab,
     title: const Text('观看记录'),
     actions: [
       IconButton(

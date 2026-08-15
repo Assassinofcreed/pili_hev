@@ -4,6 +4,7 @@ import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/fav/fav_folder/list.dart';
 import 'package:PiliPlus/pages/fav/video/controller.dart';
 import 'package:PiliPlus/pages/fav/video/widgets/item.dart';
+import 'package:PiliPlus/utils/extension/programmatic_refresh_ext.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:get/get.dart';
@@ -27,6 +28,7 @@ class _FavVideoPageState extends State<FavVideoPage>
   Widget build(BuildContext context) {
     super.build(context);
     return refreshIndicator(
+      key: _favController.programmaticRefreshKey,
       onRefresh: _favController.onRefresh,
       child: CustomScrollView(
         controller: _favController.scrollController,

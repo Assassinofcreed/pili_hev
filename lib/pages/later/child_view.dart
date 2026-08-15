@@ -43,6 +43,7 @@ class _LaterViewChildPageState extends State<LaterViewChildPage>
   Widget build(BuildContext context) {
     super.build(context);
     return refreshIndicator(
+      key: _laterController.refreshKey,
       onRefresh: _laterController.onRefresh,
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),

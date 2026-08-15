@@ -5,6 +5,7 @@ import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/space/space_cheese/item.dart';
 import 'package:PiliPlus/pages/fav/cheese/controller.dart';
 import 'package:PiliPlus/pages/member_cheese/widgets/item.dart';
+import 'package:PiliPlus/utils/extension/programmatic_refresh_ext.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -28,6 +29,7 @@ class _FavCheesePageState extends State<FavCheesePage>
     super.build(context);
     final ThemeData theme = Theme.of(context);
     return refreshIndicator(
+      key: _controller.programmaticRefreshKey,
       onRefresh: _controller.onRefresh,
       child: CustomScrollView(
         controller: _controller.scrollController,

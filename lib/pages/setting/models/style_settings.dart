@@ -11,8 +11,11 @@ import 'package:PiliPlus/common/widgets/scroll_physics.dart'
 import 'package:PiliPlus/common/widgets/stateful_builder.dart';
 import 'package:PiliPlus/models/common/bar_hide_type.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamic_badge_mode.dart';
+import 'package:PiliPlus/models/common/dynamic/dynamics_type.dart';
 import 'package:PiliPlus/models/common/dynamic/up_panel_position.dart';
 import 'package:PiliPlus/models/common/home_tab_type.dart';
+import 'package:PiliPlus/models/common/mine_action_type.dart';
+import 'package:PiliPlus/models/common/mine_card_type.dart';
 import 'package:PiliPlus/models/common/msg/msg_unread_type.dart';
 import 'package:PiliPlus/models/common/nav_bar_config.dart';
 import 'package:PiliPlus/models/common/theme/theme_color_type.dart';
@@ -366,12 +369,57 @@ List<SettingsModel> get styleSettings => [
       arguments: {
         'key': SettingBoxKey.navBarSort,
         'defaultBars': NavigationBarType.values,
+        'defaultSelectedBars': NavigationBarType.defaultValues,
+        'requireSelection': true,
         'title': 'Navbar',
       },
     ),
     title: 'Navbar编辑',
     subtitle: '删除或调换Navbar',
     leading: const Icon(Icons.toc_outlined),
+  ),
+  NormalModel(
+    onTap: (context, setState) => Get.toNamed(
+      '/barSetting',
+      arguments: {
+        'key': SettingBoxKey.dynamicsTabSort,
+        'defaultBars': DynamicsTabType.values,
+        'defaultSelectedBars': DynamicsTabType.defaultValues,
+        'requireSelection': true,
+        'title': '动态标签页',
+      },
+    ),
+    title: '动态标签页编辑',
+    subtitle: '选择并排列动态页面标签',
+    leading: const Icon(Icons.dynamic_feed_outlined),
+  ),
+  NormalModel(
+    onTap: (context, setState) => Get.toNamed(
+      '/barSetting',
+      arguments: {
+        'key': SettingBoxKey.mineActionSort,
+        'defaultBars': MineActionType.values,
+        'defaultSelectedBars': MineActionType.defaultValues,
+        'title': '我的页快捷入口',
+      },
+    ),
+    title: '我的页快捷入口编辑',
+    subtitle: '选择并排列顶部快捷入口',
+    leading: const Icon(Icons.apps_outlined),
+  ),
+  NormalModel(
+    onTap: (context, setState) => Get.toNamed(
+      '/barSetting',
+      arguments: {
+        'key': SettingBoxKey.mineCardSort,
+        'defaultBars': MineCardType.values,
+        'defaultSelectedBars': MineCardType.defaultValues,
+        'title': '我的页卡片',
+      },
+    ),
+    title: '我的页卡片编辑',
+    subtitle: '选择并排列观看记录、收藏和稍后再看板块',
+    leading: const Icon(Icons.view_agenda_outlined),
   ),
   SwitchModel(
     title: '返回时直接退出',

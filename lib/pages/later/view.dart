@@ -9,6 +9,7 @@ import 'package:PiliPlus/models/common/later_view_type.dart';
 import 'package:PiliPlus/models_new/later/list.dart';
 import 'package:PiliPlus/pages/later/base_controller.dart';
 import 'package:PiliPlus/pages/later/controller.dart';
+import 'package:PiliPlus/pages/main/main_tab_action_controller.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
@@ -18,7 +19,9 @@ import 'package:material_design_icons_flutter/material_design_icons_flutter.dart
 import 'package:material_ui/material_ui.dart';
 
 class LaterPage extends StatefulWidget {
-  const LaterPage({super.key});
+  const LaterPage({super.key, this.isMainTab = false});
+
+  final bool isMainTab;
 
   @override
   State<LaterPage> createState() => _LaterPageState();
@@ -28,6 +31,7 @@ class _LaterPageState extends State<LaterPage>
     with SingleTickerProviderStateMixin {
   final LaterBaseController _baseCtr = Get.put(LaterBaseController());
   late final TabController _tabController;
+  late final MainTabActionController? _mainTabActionController;
 
   LaterController currCtr([int? index]) {
     final type = LaterViewType.values[index ?? _tabController.index];
@@ -39,7 +43,21 @@ class _LaterPageState extends State<LaterPage>
 
   final _sortKey = GlobalKey();
   void listener() {
+    _baseCtr.currentIndex = _tabController.index;
     (_sortKey.currentContext as Element?)?.markNeedsBuild();
+  }
+
+  Future<void> _handleMainTabActions(Set<MainTabAction> actions) async {
+    if (actions.contains(MainTabAction.scrollToTop)) {
+      currCtr().scrollController.animToTop();
+    }
+    if (actions.contains(MainTabAction.refresh)) {
+      await WidgetsBinding.instance.endOfFrame;
+      final controller = currCtr();
+      if (!controller.isLoading) {
+        await controller.showRefresh();
+      }
+    }
   }
 
   @override
@@ -49,10 +67,19 @@ class _LaterPageState extends State<LaterPage>
       length: LaterViewType.values.length,
       vsync: this,
     )..addListener(listener);
+    _mainTabActionController = widget.isMainTab
+        ? Get.find<MainTabActionController>()
+        : null;
+    _mainTabActionController?.register(
+      type: .toView,
+      owner: this,
+      handler: _handleMainTabActions,
+    );
   }
 
   @override
   void dispose() {
+    _mainTabActionController?.unregister(type: .toView, owner: this);
     _tabController
       ..removeListener(listener)
       ..dispose();
@@ -62,7 +89,6 @@ class _LaterPageState extends State<LaterPage>
 
   @override
   Widget build(BuildContext context) {
-    final padding = MediaQuery.viewPaddingOf(context);
     return Obx(
       () {
         final enableMultiSelect = _baseCtr.enableMultiSelect.value;
@@ -75,41 +101,6 @@ class _LaterPageState extends State<LaterPage>
           },
           child: SimpleScaffold(
             appBar: _buildAppbar(enableMultiSelect),
-            fab: Padding(
-              padding: .only(
-                right: kFloatingActionButtonMargin + padding.right,
-                bottom: kFloatingActionButtonMargin + padding.bottom,
-              ),
-              child: Obx(
-                () => currCtr().loadingState.value.isSuccess
-                    ? AnimatedSlide(
-                        offset: _baseCtr.isPlayAll.value
-                            ? Offset.zero
-                            : const Offset(0.75, 0),
-                        duration: const Duration(milliseconds: 120),
-                        child: GestureDetector(
-                          onHorizontalDragDown: (details) =>
-                              _baseCtr.dx = details.localPosition.dx,
-                          onHorizontalDragStart: (details) =>
-                              _baseCtr.setIsPlayAll(
-                                details.localPosition.dx < _baseCtr.dx,
-                              ),
-                          child: FloatingActionButton.extended(
-                            onPressed: () {
-                              if (_baseCtr.isPlayAll.value) {
-                                currCtr().toViewPlayAll();
-                              } else {
-                                _baseCtr.setIsPlayAll(true);
-                              }
-                            },
-                            label: const Text('播放全部'),
-                            icon: const Icon(Icons.playlist_play),
-                          ),
-                        ),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-            ),
             body: ViewSafeArea(
               child: Column(
                 children: [
@@ -192,6 +183,8 @@ class _LaterPageState extends State<LaterPage>
         ),
       ],
       child: AppBar(
+        centerTitle: false,
+        titleSpacing: widget.isMainTab ? 24 : null,
         title: const Text('稍后再看'),
         actions: [
           IconButton(

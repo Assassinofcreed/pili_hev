@@ -7,6 +7,7 @@ import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/player_bar.dart';
 import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/models/common/mine_card_type.dart';
 import 'package:PiliPlus/models/common/nav_bar_config.dart';
 import 'package:PiliPlus/models_new/fav/fav_folder/list.dart';
 import 'package:PiliPlus/pages/common/common_page.dart';
@@ -21,6 +22,7 @@ import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:get/get.dart';
@@ -40,6 +42,20 @@ class _MediaPageState extends CommonPageState<MinePage>
     with AutomaticKeepAliveClientMixin {
   final MineController controller = Get.putOrFind(MineController.new);
   late final MainController _mainController = Get.find<MainController>();
+  late final List<MineCardType> _mineCards = _loadMineCards();
+
+  static List<MineCardType> _loadMineCards() {
+    final List? cache = GStorage.setting.get(SettingBoxKey.mineCardSort);
+    if (cache == null) {
+      return MineCardType.defaultValues;
+    }
+    final cards = cache
+        .whereType<int>()
+        .where((i) => i >= 0 && i < MineCardType.values.length)
+        .map((i) => MineCardType.values[i])
+        .toList();
+    return cards;
+  }
 
   @override
   bool get wantKeepAlive => true;
@@ -87,11 +103,7 @@ class _MediaPageState extends CommonPageState<MinePage>
                   children: [
                     _buildUserInfo(theme, secondary),
                     _buildActions(secondary),
-                    Obx(
-                      () => controller.loadingState.value is Loading
-                          ? const SizedBox.shrink()
-                          : _buildFav(theme, secondary),
-                    ),
+                    ..._buildMineCards(theme, secondary),
                   ],
                 ),
               ),
@@ -103,36 +115,73 @@ class _MediaPageState extends CommonPageState<MinePage>
   }
 
   Widget _buildActions(Color primary) {
-    return Row(
-      mainAxisAlignment: .spaceEvenly,
-      children: controller.list
-          .map(
-            (e) => Flexible(
-              child: InkWell(
-                onTap: e.onTap,
-                borderRadius: Style.mdRadius,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 80),
-                  child: AspectRatio(
-                    aspectRatio: 1,
-                    child: Column(
-                      spacing: 6,
-                      mainAxisSize: .min,
-                      mainAxisAlignment: .center,
-                      children: [
-                        Icon(e.icon, color: primary),
-                        Text(
-                          e.title,
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          )
-          .toList(),
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 4,
+        mainAxisExtent: 80,
+      ),
+      itemCount: controller.actions.length,
+      itemBuilder: (context, index) {
+        final action = controller.actions[index];
+        return InkWell(
+          onTap: () => controller.onTapAction(action),
+          borderRadius: Style.mdRadius,
+          child: Column(
+            spacing: 6,
+            mainAxisAlignment: .center,
+            children: [
+              Icon(action.icon, size: action.iconSize, color: primary),
+              Text(action.label, style: const TextStyle(fontSize: 13)),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Iterable<Widget> _buildMineCards(ThemeData theme, Color secondary) sync* {
+    for (final card in _mineCards) {
+      yield switch (card) {
+        MineCardType.history => _buildNavCard(
+          theme: theme,
+          title: '观看记录',
+          icon: Icons.history,
+          route: '/history',
+        ),
+        MineCardType.fav => Obx(
+          () => controller.loadingState.value is Loading
+              ? const SizedBox.shrink()
+              : _buildFav(theme, secondary),
+        ),
+        MineCardType.toView => _buildNavCard(
+          theme: theme,
+          title: '稍后再看',
+          icon: Icons.watch_later_outlined,
+          route: '/later',
+        ),
+      };
+    }
+  }
+
+  Widget _buildNavCard({
+    required ThemeData theme,
+    required String title,
+    required IconData icon,
+    required String route,
+  }) {
+    return Column(
+      children: [
+        Divider(height: 20, color: theme.dividerColor.withValues(alpha: 0.1)),
+        ListTile(
+          onTap: () => Get.toNamed(route),
+          dense: true,
+          leading: Icon(icon),
+          title: Text(title),
+          trailing: const Icon(Icons.arrow_forward_ios, size: 18),
+        ),
+      ],
     );
   }
 

@@ -1,5 +1,6 @@
 import 'package:PiliPlus/pages/fav/note/child_view.dart';
 import 'package:PiliPlus/pages/fav/note/controller.dart';
+import 'package:PiliPlus/pages/fav/main_tab_controller.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,13 +16,20 @@ class _FavNotePageState extends State<FavNotePage>
     with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
   late final TabController _tabController;
 
+  void _syncMainTab() {
+    if (Get.isRegistered<FavMainTabController>()) {
+      Get.find<FavMainTabController>().selectNoteTab(_tabController.index);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     _tabController = TabController(
       length: 2,
       vsync: this,
-    );
+    )..addListener(_syncMainTab);
+    _syncMainTab();
   }
 
   @override
@@ -29,7 +37,9 @@ class _FavNotePageState extends State<FavNotePage>
 
   @override
   void dispose() {
-    _tabController.dispose();
+    _tabController
+      ..removeListener(_syncMainTab)
+      ..dispose();
     super.dispose();
   }
 

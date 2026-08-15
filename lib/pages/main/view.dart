@@ -29,6 +29,9 @@ import 'package:tray_manager/tray_manager.dart';
 import 'package:win32/win32.dart' as kernel32;
 import 'package:window_manager/window_manager.dart';
 
+const _navigationRailWidth = 80.0;
+const _tabletNavigationDrawerWidth = 130.0;
+
 class MainApp extends StatefulWidget {
   const MainApp({super.key});
 
@@ -407,15 +410,18 @@ class _MainAppState extends PopScopeState<MainApp>
   }
 
   Widget _sideBar() {
-    if (_mainController.navigationBars.length > 1) {
-      if (context.isTablet && _mainController.optTabletNav) {
+    if (_mainController.navigationBars.isNotEmpty) {
+      if (_mainController.horizontalScreen ||
+          (context.isTablet && _mainController.optTabletNav)) {
         return Padding(
           padding: const .only(top: 25),
           child: MediaQuery.removePadding(
             context: context,
             removeRight: true,
             child: DrawerTheme(
-              data: DrawerThemeData(width: 130 + _padding.left),
+              data: DrawerThemeData(
+                width: _tabletNavigationDrawerWidth + _padding.left,
+              ),
               child: Obx(
                 () => NavigationDrawer(
                   /// apply `lib/scripts/navigation_drawer.patch`
@@ -446,28 +452,32 @@ class _MainAppState extends PopScopeState<MainApp>
           ),
         );
       }
-      return Obx(
-        () => NavigationRail(
-          groupAlignment: 0.5,
-          labelType: .selected,
-          leading: userAndSearchVertical(),
-          backgroundColor: Colors.transparent,
-          onDestinationSelected: _mainController.setIndex,
-          selectedIndex: _mainController.selectedIndex.value,
-          destinations: _mainController.navigationBars
-              .map(
-                (e) => NavigationRailDestination(
-                  label: Text(e.label),
-                  icon: _buildIcon(type: e),
-                  selectedIcon: _buildIcon(type: e, selected: true),
-                ),
-              )
-              .toList(),
+      return SizedBox(
+        width: _navigationRailWidth,
+        child: Obx(
+          () => NavigationRail(
+            minWidth: _navigationRailWidth,
+            groupAlignment: 0.5,
+            labelType: .selected,
+            leading: userAndSearchVertical(),
+            backgroundColor: Colors.transparent,
+            onDestinationSelected: _mainController.setIndex,
+            selectedIndex: _mainController.selectedIndex.value,
+            destinations: _mainController.navigationBars
+                .map(
+                  (e) => NavigationRailDestination(
+                    label: Text(e.label),
+                    icon: _buildIcon(type: e),
+                    selectedIcon: _buildIcon(type: e, selected: true),
+                  ),
+                )
+                .toList(),
+          ),
         ),
       );
     }
     return Container(
-      width: 80,
+      width: _navigationRailWidth,
       margin: .only(top: 12 + _padding.top, left: _padding.left),
       child: userAndSearchVertical(),
     );

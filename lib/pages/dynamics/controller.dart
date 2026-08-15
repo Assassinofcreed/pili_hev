@@ -10,6 +10,8 @@ import 'package:PiliPlus/services/account_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
+import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:easy_debounce/easy_throttle.dart';
 import 'package:get/get.dart';
@@ -19,6 +21,7 @@ class DynamicsController
     extends CommonDataController<FollowUpModel, FollowUpModel>
     with GetSingleTickerProviderStateMixin, AccountMixin {
   late final TabController tabController;
+  late final List<DynamicsTabType> tabs = _loadTabs();
 
   final Set<int> tempBannedList = <int>{};
 
@@ -38,7 +41,7 @@ class DynamicsController
   DynamicsTabController? get controller {
     try {
       return Get.find<DynamicsTabController>(
-        tag: DynamicsTabType.values[tabController.index].name,
+        tag: tabs[tabController.index].name,
       );
     } catch (_) {
       return null;
@@ -48,16 +51,35 @@ class DynamicsController
   @override
   void onInit() {
     super.onInit();
+    final defaultIndex = tabs.indexOf(Pref.defaultDynamicType);
     tabController = TabController(
       vsync: this,
-      length: DynamicsTabType.values.length,
-      initialIndex: Pref.defaultDynamicTypeIndex,
+      length: tabs.length,
+      initialIndex: defaultIndex == -1 ? 0 : defaultIndex,
     );
     queryData();
   }
 
+  static List<DynamicsTabType> _loadTabs() {
+    final List? cache = GStorage.setting.get(SettingBoxKey.dynamicsTabSort);
+    if (cache == null || cache.isEmpty) {
+      return DynamicsTabType.defaultValues;
+    }
+    final tabs = cache
+        .whereType<int>()
+        .where((i) => i >= 0 && i < DynamicsTabType.values.length)
+        .map((i) => DynamicsTabType.values[i])
+        .toList();
+    return tabs.isEmpty ? DynamicsTabType.defaultValues : tabs;
+  }
+
   void _jumpToTab(int mid) {
-    tabController.index = mid == -1 ? 0 : 4;
+    final index = tabs.indexOf(
+      mid == -1 ? DynamicsTabType.all : DynamicsTabType.up,
+    );
+    if (index != -1) {
+      tabController.index = index;
+    }
   }
 
   void onSelectUp(int mid) {

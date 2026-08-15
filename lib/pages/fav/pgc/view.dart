@@ -1,5 +1,6 @@
 import 'package:PiliPlus/pages/fav/pgc/child_view.dart';
 import 'package:PiliPlus/pages/fav/pgc/controller.dart';
+import 'package:PiliPlus/pages/fav/main_tab_controller.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,6 +18,15 @@ class _FavPgcPageState extends State<FavPgcPage>
     with AutomaticKeepAliveClientMixin, SingleTickerProviderStateMixin {
   late final TabController _tabController;
 
+  void _syncMainTab() {
+    if (Get.isRegistered<FavMainTabController>()) {
+      Get.find<FavMainTabController>().selectPgcTab(
+        widget.type,
+        _tabController.index,
+      );
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -24,7 +34,8 @@ class _FavPgcPageState extends State<FavPgcPage>
       length: 3,
       vsync: this,
       initialIndex: 1,
-    );
+    )..addListener(_syncMainTab);
+    _syncMainTab();
   }
 
   @override
@@ -32,7 +43,9 @@ class _FavPgcPageState extends State<FavPgcPage>
 
   @override
   void dispose() {
-    _tabController.dispose();
+    _tabController
+      ..removeListener(_syncMainTab)
+      ..dispose();
     super.dispose();
   }
 

@@ -7,6 +7,7 @@ import 'package:PiliPlus/common/widgets/loading_widget/loading_widget.dart'
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/fav/fav_topic/topic_item.dart';
 import 'package:PiliPlus/pages/fav/topic/controller.dart';
+import 'package:PiliPlus/utils/extension/programmatic_refresh_ext.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:get/get.dart';
@@ -32,6 +33,7 @@ class _FavTopicPageState extends State<FavTopicPage>
     super.build(context);
     final ThemeData theme = Theme.of(context);
     return refreshIndicator(
+      key: _controller.programmaticRefreshKey,
       onRefresh: _controller.onRefresh,
       child: CustomScrollView(
         controller: _controller.scrollController,

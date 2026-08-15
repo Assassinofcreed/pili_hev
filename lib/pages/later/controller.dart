@@ -1,3 +1,5 @@
+import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart'
+    as custom_refresh;
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/user.dart';
@@ -87,6 +89,12 @@ class LaterController extends MultiSelectController<LaterData, LaterItemModel>
     with BaseLaterController {
   LaterController(this.laterViewType);
   final LaterViewType laterViewType;
+
+  final refreshKey = GlobalKey<custom_refresh.RefreshIndicatorState>();
+
+  Future<void> showRefresh() {
+    return refreshKey.currentState?.show() ?? onRefresh();
+  }
 
   late final mid = Accounts.main.mid;
 

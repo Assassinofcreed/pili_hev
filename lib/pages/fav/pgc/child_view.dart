@@ -9,6 +9,7 @@ import 'package:PiliPlus/models_new/fav/fav_pgc/list.dart';
 import 'package:PiliPlus/pages/fav/pgc/controller.dart';
 import 'package:PiliPlus/pages/fav/pgc/pgc_layout.dart';
 import 'package:PiliPlus/pages/fav/pgc/widget/item.dart';
+import 'package:PiliPlus/utils/extension/programmatic_refresh_ext.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -47,6 +48,7 @@ class _FavPgcChildPageState extends State<FavPgcChildPage>
     final padding = MediaQuery.viewPaddingOf(context);
     return PgcLayout(
       body: refreshIndicator(
+        key: _favPgcController.programmaticRefreshKey,
         onRefresh: _favPgcController.onRefresh,
         child: CustomScrollView(
           controller: _favPgcController.scrollController,

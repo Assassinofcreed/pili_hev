@@ -1,8 +1,8 @@
-import 'package:PiliPlus/common/widgets/custom_icon.dart';
 import 'package:PiliPlus/http/fav.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
+import 'package:PiliPlus/models/common/mine_action_type.dart';
 import 'package:PiliPlus/models/common/theme/theme_type.dart';
 import 'package:PiliPlus/models/user/info.dart';
 import 'package:PiliPlus/models/user/stat.dart';
@@ -41,40 +41,26 @@ class MineController extends CommonDataController<FavFolderData, FavFolderData>
   static RxBool anonymity =
       (Accounts.account.isNotEmpty && !Accounts.heartbeat.isLogin).obs;
 
-  late final list = <({IconData icon, String title, VoidCallback onTap})>[
-    (
-      icon: CustomIcons.folderDownloadOutline,
-      title: '离线缓存',
-      onTap: () => Get.toNamed('/download'),
-    ),
-    (
-      icon: CustomIcons.history,
-      title: '观看记录',
-      onTap: () {
-        if (isLogin) {
-          Get.toNamed('/history');
-        }
-      },
-    ),
-    (
-      icon: CustomIcons.subscriptions_outlined,
-      title: '我的订阅',
-      onTap: () {
-        if (isLogin) {
-          Get.toNamed('/subscription');
-        }
-      },
-    ),
-    (
-      icon: CustomIcons.watch_later_outlined,
-      title: '稍后再看',
-      onTap: () {
-        if (isLogin) {
-          Get.toNamed('/later');
-        }
-      },
-    ),
-  ];
+  late final List<MineActionType> actions = _loadActions();
+
+  static List<MineActionType> _loadActions() {
+    final List? cache = GStorage.setting.get(SettingBoxKey.mineActionSort);
+    if (cache == null) {
+      return MineActionType.defaultValues;
+    }
+    final actions = cache
+        .whereType<int>()
+        .where((i) => i >= 0 && i < MineActionType.values.length)
+        .map((i) => MineActionType.values[i])
+        .toList();
+    return actions;
+  }
+
+  void onTapAction(MineActionType action) {
+    if (!action.loginRequired || isLogin) {
+      Get.toNamed(action.route);
+    }
+  }
 
   @override
   void onInit() {
