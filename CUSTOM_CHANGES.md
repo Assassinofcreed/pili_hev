@@ -51,6 +51,15 @@
 - Files: `lib/common/widgets/seamless_video_transition.dart`, `lib/common/widgets/image/image_save.dart`, `lib/common/widgets/image/network_img_layer.dart`, `lib/common/widgets/video_card/video_card_v.dart`, `lib/main.dart`, `lib/utils/page_utils.dart`, `lib/pages/video/view.dart`, the two popular-list views, settings models, and storage keys/accessors.
 - Validation: Flutter 3.47 targeted analysis of the route coordinator, image source layer, navigation helper, settings, and latest video page reported 0 errors and 0 warnings. The only diagnostic is the upstream `CachedNetworkImage.errorWidget` info already present in the baseline; `git diff --check` passed. Visual enter/return and weak-network fallback still require device verification.
 
+### Landscape playback stability, fullscreen transition, and haptics
+
+- With the upstream horizontal-screen adaptation enabled, initial URL resolution and manual playback no longer consume the automatic-fullscreen flag. The split video, intro, related, reply, and season layout therefore remains visible until the user explicitly enters fullscreen. Disabling horizontal adaptation keeps the upstream auto-fullscreen behavior.
+- Landscape fullscreen changes reuse the local 400 ms seamless curve. The real player layout switches once while a temporary `SimpleVideo` layer reuses the live media-kit texture and current zoom matrix between measured source and target rectangles; side panels clip, fade, and contract without rebuilding their controllers.
+- Only the current visible route may create the root overlay. Route push, app background, viewport changes, portrait/PiP paths, interruption, and disposal converge on idempotent cleanup; a 700 ms timeout removes a retained overlay if a ticker or post-frame callback is lost.
+- `PLVideoPlayer` accepts an optional external `TransformationController`; callers that omit it retain the upstream-owned controller lifecycle. Brightness and volume slide gestures trigger `selectionClick` at 1% and 5% boundaries respectively, only on mobile and only while the existing feedback setting is enabled.
+- Files: `lib/pages/video/view.dart`, `lib/plugin/pl_player/view/view.dart`, and `lib/utils/feed_back.dart`.
+- Validation: Flutter 3.47 targeted analysis of all three files reported no issues; `git diff --check` passed. Final Release-build and device-validation status is recorded in the migration baseline after integration verification.
+
 ## 2026-07-13 - 从 PiliNara 定制迁移至 PiliPlus 2.1.0
 
 - PiliPlus 上游基线：`c1aeaca09e24f67e75685c7744fd1aa0a94b439a`（Release 2.1.0）。

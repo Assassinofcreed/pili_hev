@@ -7,3 +7,9 @@ void feedBack() {
     HapticFeedback.lightImpact();
   }
 }
+
+void selectionFeedBack() {
+  if (enableFeedback) {
+    HapticFeedback.selectionClick();
+  }
+}

@@ -56,6 +56,7 @@ import 'package:PiliPlus/utils/connectivity_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
+import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/mobile_observer.dart';
@@ -99,6 +100,7 @@ class PLVideoPlayer extends StatefulWidget {
     this.showViewPoints,
     this.fill = Colors.black,
     this.alignment = Alignment.center,
+    this.transformationController,
     super.key,
   });
 
@@ -122,6 +124,7 @@ class PLVideoPlayer extends StatefulWidget {
   final VoidCallback? showViewPoints;
   final Color fill;
   final Alignment alignment;
+  final TransformationController? transformationController;
 
   @override
   State<PLVideoPlayer> createState() => _PLVideoPlayerState();
@@ -148,6 +151,31 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
   GestureType? _gestureType;
   Offset? _initialFocalPoint;
+  int? _brightnessHapticStep;
+  int? _volumeHapticStep;
+
+  void _updateAdjustmentHaptic({
+    required double value,
+    required double step,
+    required bool brightness,
+  }) {
+    if (!PlatformUtils.isMobile) return;
+    final currentStep = (value / step).floor();
+    final previousStep = brightness ? _brightnessHapticStep : _volumeHapticStep;
+    if (previousStep != null && previousStep != currentStep) {
+      selectionFeedBack();
+    }
+    if (brightness) {
+      _brightnessHapticStep = currentStep;
+    } else {
+      _volumeHapticStep = currentStep;
+    }
+  }
+
+  void _resetAdjustmentHaptics() {
+    _brightnessHapticStep = null;
+    _volumeHapticStep = null;
+  }
 
   bool _pauseDueToPauseUponEnteringBackgroundMode = false;
 
@@ -258,7 +286,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       _onControlChanged,
     );
 
-    _transformationController = TransformationController();
+    _ownsTransformationController = widget.transformationController == null;
+    _transformationController =
+        widget.transformationController ?? TransformationController();
 
     _animationController = AnimationController(
       vsync: this,
@@ -379,7 +409,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     _brightnessListener?.cancel();
     _controlsListener?.cancel();
     _animationController.dispose();
-    _transformationController.dispose();
+    if (_ownsTransformationController) {
+      _transformationController.dispose();
+    }
     _removeDmAction();
     if (PlatformUtils.isMobile) {
       FlutterVolumeController.removeListener();
@@ -917,6 +949,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   bool get isFullScreen => plPlayerController.isFullScreen.value;
 
   late final TransformationController _transformationController;
+  late final bool _ownsTransformationController;
 
   late ColorScheme colorScheme;
   late double maxWidth;
@@ -939,6 +972,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   void _onPanStart(ScaleStartDetails details) {
     _gestureType = null;
     _initialFocalPoint = details.localFocalPoint;
+    _resetAdjustmentHaptics();
   }
 
   void _onScaleUpdate(double scale) {
@@ -1075,6 +1109,11 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       final double level = maxHeight * 3;
       final double brightness = (_brightnessValue.value - delta.dy / level)
           .clamp(0.0, 1.0);
+      _updateAdjustmentHaptic(
+        value: brightness,
+        step: 0.01,
+        brightness: true,
+      );
       setBrightness(brightness);
     } else if (_gestureType == .center) {
       // 全屏
@@ -1112,6 +1151,11 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
             0.0,
             plPlayerController.maxVolume,
           );
+          _updateAdjustmentHaptic(
+            value: volume,
+            step: 0.05,
+            brightness: false,
+          );
           plPlayerController.setVolume(volume);
         },
       );
@@ -1123,6 +1167,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       _onHorizontalDragEnd();
     }
     _initialFocalPoint = null;
+    _resetAdjustmentHaptics();
     _gestureType = null;
   }
 
@@ -1296,6 +1341,11 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
             plPlayerController.volume.value - event.localPanDelta.dy / level,
             0.0,
             plPlayerController.maxVolume,
+          );
+          _updateAdjustmentHaptic(
+            value: volume,
+            step: 0.05,
+            brightness: false,
           );
           plPlayerController.setVolume(volume);
         },

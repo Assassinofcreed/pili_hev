@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show StreamSubscription, Timer, unawaited;
 import 'dart:io' show Platform;
 import 'dart:math';
 
@@ -76,6 +76,7 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:media_kit_video/media_kit_video.dart';
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
 
 class VideoDetailPageV extends StatefulWidget {
@@ -99,6 +100,20 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   bool _seamlessFirstFrameWatchStarted = false;
   late final AnimationController _seamlessSnapshotOpacity;
   late final Future<void> _seamlessTransitionFinished;
+  AnimationController? _landscapeFullscreenTransition;
+  AnimationController? _landscapeFullscreenOverlayTransition;
+  StreamSubscription<bool>? _landscapeFullscreenSubscription;
+  Timer? _landscapeFullscreenOverlayCleanupTimer;
+  static const _landscapeFullscreenOverlayTimeout = Duration(
+    milliseconds: 700,
+  );
+  Size? _landscapeFullscreenViewport;
+  final _landscapeFullscreenPlayerKey = GlobalKey();
+  TransformationController? _landscapeVideoTransformation;
+  OverlayEntry? _landscapeFullscreenOverlayEntry;
+  Rect? _landscapeFullscreenOverlaySource;
+  Rect? _landscapeFullscreenOverlayTarget;
+  bool _landscapeFullscreenOverlayTargetFullscreen = false;
 
   late final VideoDetailController videoDetailController;
   late final VideoReplyController _videoReplyController;
@@ -167,6 +182,20 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
     PlPlayerController.setPlayCallBack(playCallBack);
     videoDetailController = Get.put(VideoDetailController(), tag: heroTag);
+    if (videoDetailController.horizontalScreen) {
+      final fullScreen = videoDetailController.plPlayerController.isFullScreen;
+      _landscapeFullscreenTransition = AnimationController(
+        vsync: this,
+        duration: seamlessVideoTransitionDuration,
+        value: fullScreen.value ? 1 : 0,
+      );
+      _landscapeVideoTransformation = TransformationController();
+      _landscapeFullscreenOverlayTransition = AnimationController(
+        vsync: this,
+        duration: seamlessVideoTransitionDuration,
+      );
+      _listenLandscapeFullscreen();
+    }
 
     if (videoDetailController.removeSafeArea) {
       hideSystemBar();
@@ -211,7 +240,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   // 获取视频资源，初始化播放器
   void videoSourceInit() {
-    videoDetailController.queryVideoUrl(autoFullScreenFlag: true);
+    videoDetailController.queryVideoUrl(
+      autoFullScreenFlag: !videoDetailController.horizontalScreen,
+    );
     if (videoDetailController.autoPlay) {
       plPlayerController = videoDetailController.plPlayerController;
       plPlayerController!
@@ -283,6 +314,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final isResume = state == .resumed;
     final ctr = videoDetailController.plPlayerController..visible = isResume;
+    if (!isResume) {
+      _syncLandscapeFullscreenLayout(targetFullscreen: isFullScreen);
+    }
     if (isResume) {
       if (!ctr.showDanmaku) {
         introController.startTimer();
@@ -408,20 +442,26 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       ..addStatusLister(playerListener)
       ..addPositionListener(positionListener);
     if (plPlayerController.preInitPlayer) {
-      if (plPlayerController.autoEnterFullScreen) {
+      if (plPlayerController.autoEnterFullScreen &&
+          !videoDetailController.horizontalScreen) {
         plPlayerController.triggerFullScreen();
       }
       return plPlayerController.play();
     } else {
       return videoDetailController.playerInit(
         autoplay: true,
-        autoFullScreenFlag: true,
+        autoFullScreenFlag: !videoDetailController.horizontalScreen,
       );
     }
   }
 
   @override
   void dispose() {
+    _cancelLandscapeFullscreenSubscription();
+    _removeLandscapeFullscreenOverlay();
+    _landscapeFullscreenOverlayTransition?.dispose();
+    _landscapeVideoTransformation?.dispose();
+    _landscapeFullscreenTransition?.dispose();
     _seamlessSnapshotOpacity.dispose();
     plPlayerController
       ?..removeStatusLister(playerListener)
@@ -464,6 +504,11 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   void didPushNext() {
     super.didPushNext();
     isShowing = false;
+    _cancelLandscapeFullscreenSubscription();
+    _syncLandscapeFullscreenLayout(
+      targetFullscreen: isFullScreen,
+      rebuild: false,
+    );
 
     removeObserverMobile(this);
 
@@ -497,6 +542,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
 
     isShowing = true;
+    _syncLandscapeFullscreenLayout(targetFullscreen: isFullScreen);
+    _listenLandscapeFullscreen();
 
     addObserverMobile(this);
 
@@ -553,6 +600,14 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
     final size = MediaQuery.sizeOf(context);
     maxWidth = size.width;
+    if (_landscapeFullscreenViewport case final previousSize?
+        when previousSize != size && _isLandscapeFullscreenOverlayActive) {
+      _syncLandscapeFullscreenLayout(
+        targetFullscreen: isFullScreen,
+        rebuild: false,
+      );
+    }
+    _landscapeFullscreenViewport = size;
     maxHeight = size.height;
     isWindowMode = MaxScreenSize.isWindowMode(
       width: maxWidth * videoDetailController.uiScale,
@@ -845,30 +900,335 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     );
   }
 
-  Widget get childWhenDisabledLandscape => Obx(
-    () {
-      final isFullScreen = this.isFullScreen;
-      return SimpleScaffold(
-        appBar: removeAppBar(isFullScreen)
-            ? null
-            : SimpleAppBar(
-                height: padding.top,
-                brightness: colorScheme.brightness,
+  Widget _buildLandscapeFullscreenTransition(
+    Widget Function(double progress) builder,
+  ) {
+    final transition = _landscapeFullscreenTransition;
+    if (transition == null) {
+      return builder(isFullScreen ? 1 : 0);
+    }
+    return AnimatedBuilder(
+      animation: transition,
+      builder: (context, _) => builder(transition.value),
+    );
+  }
+
+  bool get _isLandscapeFullscreenOverlayActive =>
+      _landscapeFullscreenOverlayEntry != null;
+
+  bool get _isLandscapeFullscreenRouteActive {
+    final route = ModalRoute.of(context);
+    return isShowing &&
+        (route?.isCurrent ?? true) &&
+        TickerMode.valuesOf(context).enabled;
+  }
+
+  void _listenLandscapeFullscreen() {
+    if (!mounted ||
+        _landscapeFullscreenTransition == null ||
+        _landscapeFullscreenSubscription != null) {
+      return;
+    }
+    final fullScreen = videoDetailController.plPlayerController.isFullScreen;
+    _landscapeFullscreenTransition!.value = fullScreen.value ? 1 : 0;
+    _landscapeFullscreenSubscription = fullScreen.listen(
+      _startLandscapeFullscreenTransition,
+    );
+  }
+
+  void _cancelLandscapeFullscreenSubscription() {
+    final cancellation = _landscapeFullscreenSubscription?.cancel();
+    _landscapeFullscreenSubscription = null;
+    if (cancellation != null) {
+      unawaited(cancellation);
+    }
+  }
+
+  void _syncLandscapeFullscreenLayout({
+    required bool targetFullscreen,
+    bool rebuild = true,
+  }) {
+    final hadOverlay = _isLandscapeFullscreenOverlayActive;
+    _removeLandscapeFullscreenOverlay();
+    _landscapeFullscreenTransition?.value = targetFullscreen ? 1 : 0;
+    if (rebuild && hadOverlay && mounted) {
+      setState(() {});
+    }
+  }
+
+  Rect? _landscapePlayerRectInOverlay(OverlayState overlay) {
+    final playerBox =
+        _landscapeFullscreenPlayerKey.currentContext?.findRenderObject()
+            as RenderBox?;
+    final overlayBox = overlay.context.findRenderObject() as RenderBox?;
+    if (playerBox == null ||
+        overlayBox == null ||
+        !playerBox.attached ||
+        !playerBox.hasSize ||
+        playerBox.size.isEmpty) {
+      return null;
+    }
+    return playerBox.localToGlobal(Offset.zero, ancestor: overlayBox) &
+        playerBox.size;
+  }
+
+  double _landscapeFullscreenMotionProgress(double value) =>
+      seamlessVideoTransitionCurve.transform(value);
+
+  Rect? get _currentLandscapeFullscreenOverlayRect {
+    final source = _landscapeFullscreenOverlaySource;
+    if (source == null) {
+      return null;
+    }
+    final target = _landscapeFullscreenOverlayTarget;
+    final transition = _landscapeFullscreenOverlayTransition;
+    return target == null || transition == null
+        ? source
+        : Rect.lerp(
+            source,
+            target,
+            _landscapeFullscreenMotionProgress(transition.value),
+          );
+  }
+
+  void _startLandscapeFullscreenTransition(bool targetFullscreen) {
+    final layoutTransition = _landscapeFullscreenTransition;
+    if (!mounted || layoutTransition == null) {
+      return;
+    }
+    if (!_isLandscapeFullscreenRouteActive ||
+        isPortrait ||
+        videoDetailController.plPlayerController.isPipMode) {
+      _syncLandscapeFullscreenLayout(targetFullscreen: targetFullscreen);
+      return;
+    }
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    final source =
+        _currentLandscapeFullscreenOverlayRect ??
+        (overlay == null ? null : _landscapePlayerRectInOverlay(overlay));
+    final videoController =
+        videoDetailController.plPlayerController.videoController;
+    if (overlay == null ||
+        source == null ||
+        source.isEmpty ||
+        videoController == null) {
+      _syncLandscapeFullscreenLayout(targetFullscreen: targetFullscreen);
+      return;
+    }
+
+    _removeLandscapeFullscreenOverlay();
+    _landscapeFullscreenOverlaySource = source;
+    _landscapeFullscreenOverlayTarget = null;
+    _landscapeFullscreenOverlayTargetFullscreen = targetFullscreen;
+    layoutTransition.value = targetFullscreen ? 1 : 0;
+
+    final entry = OverlayEntry(
+      builder: (context) => _buildLandscapeFullscreenOverlay(),
+    );
+    _landscapeFullscreenOverlayEntry = entry;
+    overlay.insert(entry);
+    setState(() {});
+    _landscapeFullscreenOverlayCleanupTimer = Timer(
+      _landscapeFullscreenOverlayTimeout,
+      () => _finishLandscapeFullscreenOverlay(entry),
+    );
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _landscapeFullscreenOverlayEntry != entry) {
+        return;
+      }
+      try {
+        final target = _landscapePlayerRectInOverlay(overlay);
+        final transition = _landscapeFullscreenOverlayTransition;
+        if (target == null || target.isEmpty || transition == null) {
+          _finishLandscapeFullscreenOverlay(entry);
+          return;
+        }
+        _landscapeFullscreenOverlayTarget = target;
+        entry.markNeedsBuild();
+        transition.stop();
+        transition
+            .forward(from: 0)
+            .whenCompleteOrCancel(
+              () => _finishLandscapeFullscreenOverlay(entry),
+            );
+      } catch (error, stackTrace) {
+        if (kDebugMode) {
+          debugPrint('landscape fullscreen transition: $error');
+          debugPrintStack(stackTrace: stackTrace);
+        }
+        _finishLandscapeFullscreenOverlay(entry);
+      }
+    });
+  }
+
+  void _finishLandscapeFullscreenOverlay(OverlayEntry entry) {
+    if (_landscapeFullscreenOverlayEntry != entry) {
+      return;
+    }
+    _syncLandscapeFullscreenLayout(targetFullscreen: isFullScreen);
+  }
+
+  void _removeLandscapeFullscreenOverlay() {
+    final entry = _landscapeFullscreenOverlayEntry;
+    _landscapeFullscreenOverlayCleanupTimer?.cancel();
+    _landscapeFullscreenOverlayCleanupTimer = null;
+    _landscapeFullscreenOverlayEntry = null;
+    _landscapeFullscreenOverlaySource = null;
+    _landscapeFullscreenOverlayTarget = null;
+    _landscapeFullscreenOverlayTargetFullscreen = false;
+    _landscapeFullscreenOverlayTransition?.stop();
+    entry?.remove();
+  }
+
+  Widget _buildLandscapeFullscreenOverlay() {
+    final source = _landscapeFullscreenOverlaySource;
+    final transition = _landscapeFullscreenOverlayTransition;
+    if (source == null || transition == null) {
+      return const SizedBox.shrink();
+    }
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: AnimatedBuilder(
+          animation: transition,
+          builder: (context, _) {
+            final target = _landscapeFullscreenOverlayTarget;
+            final progress = target == null
+                ? 0.0
+                : _landscapeFullscreenMotionProgress(transition.value);
+            final rect = target == null
+                ? source
+                : Rect.lerp(source, target, progress)!;
+            final scrimOpacity = _landscapeFullscreenOverlayTargetFullscreen
+                ? 1.0
+                : 1.0 - progress;
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                ColoredBox(
+                  color: Colors.black.withValues(alpha: scrimOpacity),
+                ),
+                Positioned.fromRect(
+                  rect: rect,
+                  child: _buildLandscapeFullscreenTexture(),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLandscapeFullscreenTexture() {
+    final transformation = _landscapeVideoTransformation;
+    return Obx(() {
+      final controller = videoDetailController.plPlayerController;
+      final videoController = controller.videoController;
+      if (videoController == null) {
+        return const ColoredBox(color: Colors.black);
+      }
+      final videoFit = controller.videoFit.value;
+      final texture = ClipRect(
+        child: SizedBox.expand(
+          child: Transform.flip(
+            flipX: controller.flipX.value,
+            flipY: controller.flipY.value,
+            child: FittedBox(
+              fit: videoFit.boxFit,
+              alignment: Alignment.center,
+              child: SimpleVideo(
+                controller: videoController,
+                fill: Colors.black,
+                aspectRatio: videoFit.aspectRatio,
               ),
-        body: Padding(
-          padding: isFullScreen
-              ? EdgeInsets.zero
-              : padding.copyWith(top: 0, bottom: 0),
-          child: childWhenDisabledLandscapeInner(isFullScreen),
+            ),
+          ),
         ),
       );
-    },
-  );
+      if (transformation == null) {
+        return texture;
+      }
+      return ListenableBuilder(
+        listenable: transformation,
+        child: texture,
+        builder: (context, child) => Transform(
+          transform: transformation.value,
+          alignment: Alignment.center,
+          child: child,
+        ),
+      );
+    });
+  }
 
-  Widget childSplit(double ratio) {
+  Widget _collapseLandscapePanel({
+    required double progress,
+    required double width,
+    required double height,
+    required Alignment alignment,
+    required bool collapseWidth,
+    required bool collapseHeight,
+    required Widget child,
+  }) {
+    final visible = (1 - progress).clamp(0.0, 1.0);
+    final motion = Curves.easeOutCubic.transform(progress);
+    final hidden = isFullScreen || progress > 0.001;
+    return IgnorePointer(
+      ignoring: hidden,
+      child: ExcludeSemantics(
+        excluding: hidden,
+        child: ClipRect(
+          child: Align(
+            alignment: alignment,
+            widthFactor: collapseWidth ? visible : 1,
+            heightFactor: collapseHeight ? visible : 1,
+            child: SizedBox(
+              width: width,
+              height: height,
+              child: Opacity(
+                opacity: visible,
+                child: Transform.translate(
+                  offset: Offset(0, 8 * motion),
+                  child: Transform.scale(
+                    alignment: alignment,
+                    scale: 1 - 0.015 * motion,
+                    child: child,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget get childWhenDisabledLandscape =>
+      _buildLandscapeFullscreenTransition((progress) {
+        final targetFullscreen = isFullScreen;
+        return SimpleScaffold(
+          appBar: removeAppBar(targetFullscreen)
+              ? null
+              : SimpleAppBar(
+                  height: padding.top,
+                  brightness: colorScheme.brightness,
+                ),
+          body: Padding(
+            padding: EdgeInsets.lerp(
+              padding.copyWith(top: 0, bottom: 0),
+              EdgeInsets.zero,
+              progress,
+            )!,
+            child: childWhenDisabledLandscapeInner(progress),
+          ),
+        );
+      });
+
+  Widget childSplit(double ratio, [double? transitionProgress]) {
+    final progress = transitionProgress ?? (isFullScreen ? 1.0 : 0.0);
     final double videoHeight = maxHeight - padding.vertical;
     final double width = videoHeight * ratio;
-    final videoWidth = isFullScreen ? maxWidth : width;
+    final videoWidth = width + (maxWidth - width) * progress;
     final introWidth = maxWidth - width - padding.horizontal;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -881,32 +1241,33 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
             height: videoHeight,
           ),
         ),
-        Offstage(
-          offstage: isFullScreen,
-          child: SizedBox(
-            width: introWidth,
-            height: maxHeight - padding.top,
-            child: MiniScaffold(
-              key: videoDetailController.childKey,
-              body: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  buildTabBar(),
-                  Expanded(
-                    child: tabBarView(
-                      controller: videoDetailController.tabCtr,
-                      children: [
-                        videoIntro(
-                          width: introWidth,
-                          height: maxHeight,
-                        ),
-                        if (videoDetailController.showReply) videoReplyPanel(),
-                        if (_shouldShowSeasonPanel) seasonPanel,
-                      ],
-                    ),
+        _collapseLandscapePanel(
+          progress: progress,
+          width: introWidth,
+          height: maxHeight - padding.top,
+          alignment: Alignment.topLeft,
+          collapseWidth: true,
+          collapseHeight: false,
+          child: MiniScaffold(
+            key: videoDetailController.childKey,
+            body: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                buildTabBar(),
+                Expanded(
+                  child: tabBarView(
+                    controller: videoDetailController.tabCtr,
+                    children: [
+                      videoIntro(
+                        width: introWidth,
+                        height: maxHeight,
+                      ),
+                      if (videoDetailController.showReply) videoReplyPanel(),
+                      if (_shouldShowSeasonPanel) seasonPanel,
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -914,27 +1275,28 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     );
   }
 
-  Widget childWhenDisabledLandscapeInner(bool isFullScreen) {
+  Widget childWhenDisabledLandscapeInner(double progress) {
     if (enableVerticalExpand) {
       return Obx(() {
         if (videoDetailController.isVertical.value && !isPortrait) {
           final double videoHeight = maxHeight - padding.vertical;
           final double width = videoHeight / Style.aspectRatio16x9;
-          final videoWidth = isFullScreen ? maxWidth : width;
+          final videoWidth = width + (maxWidth - width) * progress;
           final introWidth = (maxWidth - padding.horizontal - width) / 2;
           final introHeight = maxHeight - padding.top;
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Offstage(
-                offstage: isFullScreen,
-                child: SizedBox(
+              _collapseLandscapePanel(
+                progress: progress,
+                width: introWidth,
+                height: introHeight,
+                alignment: Alignment.topRight,
+                collapseWidth: true,
+                collapseHeight: false,
+                child: videoIntro(
                   width: introWidth,
                   height: introHeight,
-                  child: videoIntro(
-                    width: introWidth,
-                    height: introHeight,
-                  ),
                 ),
               ),
               SizedBox(
@@ -945,28 +1307,29 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                   height: videoHeight,
                 ),
               ),
-              Offstage(
-                offstage: isFullScreen,
-                child: SizedBox(
-                  width: introWidth,
-                  height: introHeight,
-                  child: MiniScaffold(
-                    key: videoDetailController.childKey,
-                    body: Column(
-                      children: [
-                        buildTabBar(showIntro: false),
-                        Expanded(
-                          child: tabBarView(
-                            controller: videoDetailController.tabCtr,
-                            children: [
-                              if (videoDetailController.showReply)
-                                videoReplyPanel(),
-                              if (_shouldShowSeasonPanel) seasonPanel,
-                            ],
-                          ),
+              _collapseLandscapePanel(
+                progress: progress,
+                width: introWidth,
+                height: introHeight,
+                alignment: Alignment.topLeft,
+                collapseWidth: true,
+                collapseHeight: false,
+                child: MiniScaffold(
+                  key: videoDetailController.childKey,
+                  body: Column(
+                    children: [
+                      buildTabBar(showIntro: false),
+                      Expanded(
+                        child: tabBarView(
+                          controller: videoDetailController.tabCtr,
+                          children: [
+                            if (videoDetailController.showReply)
+                              videoReplyPanel(),
+                            if (_shouldShowSeasonPanel) seasonPanel,
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -974,25 +1337,25 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           );
         }
 
-        return _childWhenDisabledLandscapeInner(isFullScreen);
+        return _childWhenDisabledLandscapeInner(progress);
       });
     }
-    return _childWhenDisabledLandscapeInner(isFullScreen);
+    return _childWhenDisabledLandscapeInner(progress);
   }
 
-  Widget _childWhenDisabledLandscapeInner(bool isFullScreen) {
+  Widget _childWhenDisabledLandscapeInner(double progress) {
     double width =
         clampDouble(maxHeight / maxWidth * 1.08, 0.5, 0.7) * maxWidth;
     if (maxWidth >= 560) {
       width = maxWidth - clampDouble(maxWidth - width, 280, 425);
     }
-    final videoWidth = isFullScreen ? maxWidth : width;
+    final videoWidth = width + (maxWidth - width) * progress;
     final double height = width / Style.aspectRatio16x9;
-    final videoHeight = isFullScreen
-        ? maxHeight - (isWindowMode && !isPortrait ? 0 : padding.top)
-        : height;
+    final targetHeight =
+        maxHeight - (isWindowMode && !isPortrait ? 0 : padding.top);
+    final videoHeight = height + (targetHeight - height) * progress;
     if (height > maxHeight) {
-      return childSplit(Style.aspectRatio16x9);
+      return childSplit(Style.aspectRatio16x9, progress);
     }
     final introHeight = maxHeight - height - padding.top;
     final showIntro =
@@ -1012,64 +1375,66 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
               ),
             ),
             if (!videoDetailController.isFileSource)
-              Offstage(
-                offstage: isFullScreen,
-                child: SizedBox(
+              _collapseLandscapePanel(
+                progress: progress,
+                width: width,
+                height: introHeight,
+                alignment: Alignment.topCenter,
+                collapseWidth: false,
+                collapseHeight: true,
+                child: videoIntro(
                   width: width,
                   height: introHeight,
-                  child: videoIntro(
-                    width: width,
-                    height: introHeight,
-                    needRelated: false,
-                    needCtr: false,
-                  ),
+                  needRelated: false,
+                  needCtr: false,
                 ),
               ),
           ],
         ),
-        Offstage(
-          offstage: isFullScreen,
-          child: SizedBox(
-            width: maxWidth - width - padding.horizontal,
-            height: maxHeight - padding.top,
-            child: MiniScaffold(
-              key: videoDetailController.childKey,
-              body: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  buildTabBar(
-                    introText: '相关视频',
-                    showIntro: videoDetailController.isFileSource
-                        ? true
-                        : showIntro,
-                  ),
-                  Expanded(
-                    child: tabBarView(
-                      controller: videoDetailController.tabCtr,
-                      children: [
-                        if (videoDetailController.isFileSource)
-                          localIntroPanel()
-                        else if (showIntro)
-                          KeepAliveWrapper(
-                            child: CustomScrollView(
-                              key: const PageStorageKey(CommonIntroController),
-                              controller:
-                                  videoDetailController.effectiveIntroScrollCtr,
-                              slivers: [
-                                RelatedVideoPanel(
-                                  key: videoRelatedKey,
-                                  heroTag: heroTag,
-                                ),
-                              ],
-                            ),
+        _collapseLandscapePanel(
+          progress: progress,
+          width: maxWidth - width - padding.horizontal,
+          height: maxHeight - padding.top,
+          alignment: Alignment.topLeft,
+          collapseWidth: true,
+          collapseHeight: false,
+          child: MiniScaffold(
+            key: videoDetailController.childKey,
+            body: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                buildTabBar(
+                  introText: '相关视频',
+                  showIntro: videoDetailController.isFileSource
+                      ? true
+                      : showIntro,
+                ),
+                Expanded(
+                  child: tabBarView(
+                    controller: videoDetailController.tabCtr,
+                    children: [
+                      if (videoDetailController.isFileSource)
+                        localIntroPanel()
+                      else if (showIntro)
+                        KeepAliveWrapper(
+                          child: CustomScrollView(
+                            key: const PageStorageKey(CommonIntroController),
+                            controller:
+                                videoDetailController.effectiveIntroScrollCtr,
+                            slivers: [
+                              RelatedVideoPanel(
+                                key: videoRelatedKey,
+                                heroTag: heroTag,
+                              ),
+                            ],
                           ),
-                        if (videoDetailController.showReply) videoReplyPanel(),
-                        if (_shouldShowSeasonPanel) seasonPanel,
-                      ],
-                    ),
+                        ),
+                      if (videoDetailController.showReply) videoReplyPanel(),
+                      if (_shouldShowSeasonPanel) seasonPanel,
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -1311,6 +1676,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           : PLVideoPlayer(
               maxWidth: width,
               maxHeight: height,
+              transformationController: _landscapeVideoTransformation,
               plPlayerController: plPlayerController!,
               videoDetailController: videoDetailController,
               introController: introController,
@@ -1539,6 +1905,19 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     );
   }
 
+  Widget _landscapeFullscreenPlayerHost(Widget child) {
+    if (!videoDetailController.horizontalScreen) {
+      return child;
+    }
+    return KeyedSubtree(
+      key: _landscapeFullscreenPlayerKey,
+      child: Opacity(
+        opacity: _isLandscapeFullscreenOverlayActive ? 0 : 1,
+        child: child,
+      ),
+    );
+  }
+
   Widget videoPlayer({required double width, required double height}) {
     final isFullScreen = this.isFullScreen;
     final seamlessTag = seamlessTransitionTag;
@@ -1560,7 +1939,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         ],
       );
     }
-    return Stack(
+    final child = Stack(
       clipBehavior: Clip.none,
       children: [
         const Positioned.fill(
@@ -1744,6 +2123,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         ),
       ],
     );
+    return _landscapeFullscreenPlayerHost(child);
   }
 
   Widget localIntroPanel({
