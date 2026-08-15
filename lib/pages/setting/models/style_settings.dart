@@ -113,6 +113,14 @@ List<SettingsModel> get styleSettings => [
     defaultVal: false,
     needReboot: true,
   ),
+  SwitchModel(
+    title: '无缝视频转场',
+    subtitle: '封面在卡片与播放器之间往返过渡；返回时不进入应用内小窗',
+    leading: const Icon(Icons.motion_photos_on_outlined),
+    setKey: SettingBoxKey.seamlessVideoTransition,
+    defaultVal: false,
+    onChanged: (_) => Get.forceAppUpdate(),
+  ),
   const SwitchModel(
     title: '优化平板导航栏',
     leading: Icon(Icons.auto_fix_high),

@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:PiliPlus/common/widgets/fractionally_sized_box.dart';
 import 'package:PiliPlus/common/widgets/image_viewer/gallery_viewer.dart';
 import 'package:PiliPlus/common/widgets/image_viewer/hero_dialog_route.dart';
+import 'package:PiliPlus/common/widgets/seamless_video_transition.dart';
 import 'package:PiliPlus/grpc/im.dart';
 import 'package:PiliPlus/http/dynamics.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -519,7 +520,7 @@ abstract final class PageUtils {
     );
   }
 
-  static Future<void>? toVideoPage({
+  static Future<void> toVideoPage({
     VideoType videoType = VideoType.ugc,
     int? aid,
     String? bvid,
@@ -534,7 +535,11 @@ abstract final class PageUtils {
     bool off = false,
     bool isVertical = false,
     Dimension? dimension,
-  }) {
+  }) async {
+    final seamlessTransitionTag = off
+        ? null
+        : await SeamlessVideoTransitionCoordinator.instance.prepare(cover);
+    var transitionOwnedByRoute = false;
     final arguments = {
       'aid': aid ?? IdUtils.bv2av(bvid!),
       'bvid': bvid ?? IdUtils.av2bv(aid!),
@@ -548,9 +553,56 @@ abstract final class PageUtils {
       'videoType': videoType,
       'isVertical': dimension?.isVertical ?? isVertical,
       'heroTag': Utils.makeHeroTag(cid),
+      'seamlessTransitionTag': ?seamlessTransitionTag,
       ...?extraArguments,
     };
-    return PageUtils.toDupNamed('/videoV', arguments: arguments, off: off);
+    try {
+      if (off) {
+        await Get.offNamed<void>(
+          '/videoV',
+          arguments: arguments,
+          preventDuplicates: false,
+        );
+      } else if (seamlessTransitionTag != null) {
+        final pageBuilder = Get.routeTree
+            .matchRoute('/videoV', arguments: arguments)
+            .route
+            ?.page;
+        final navigator = Get.key.currentState;
+        if (pageBuilder != null && navigator != null) {
+          final route = SeamlessVideoPageRoute<void>(
+            settings: RouteSettings(name: '/videoV', arguments: arguments),
+            pageBuilder: pageBuilder,
+            transitionTag: seamlessTransitionTag,
+          );
+          final popResult = navigator.push<void>(route);
+          transitionOwnedByRoute = true;
+          await popResult;
+        } else {
+          SeamlessVideoTransitionCoordinator.instance.complete(
+            seamlessTransitionTag,
+          );
+          arguments.remove('seamlessTransitionTag');
+          await Get.toNamed<void>(
+            '/videoV',
+            arguments: arguments,
+            preventDuplicates: false,
+          );
+        }
+      } else {
+        await Get.toNamed<void>(
+          '/videoV',
+          arguments: arguments,
+          preventDuplicates: false,
+        );
+      }
+    } finally {
+      if (!transitionOwnedByRoute) {
+        SeamlessVideoTransitionCoordinator.instance.complete(
+          seamlessTransitionTag,
+        );
+      }
+    }
   }
 
   static final _pgcRegex = RegExp(r'(ep|ss)(\d+)');

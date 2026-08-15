@@ -484,6 +484,13 @@ List<SettingsModel> get extraSettings => [
     defaultVal: false,
     onChanged: (value) => ImageGridView.enableImgMenu = value,
   ),
+  const SwitchModel(
+    title: '长按视频封面添加到稍后再看',
+    subtitle: '关闭时显示封面预览；无视频 ID 时仍显示预览',
+    leading: Icon(Icons.watch_later_outlined),
+    setKey: SettingBoxKey.longPressVideoToView,
+    defaultVal: false,
+  ),
   SwitchModel(
     setKey: SettingBoxKey.feedBackEnable,
     onChanged: (value) {

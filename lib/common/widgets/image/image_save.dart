@@ -5,6 +5,7 @@ import 'package:PiliPlus/common/widgets/selection_text.dart';
 import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,6 +18,11 @@ void imageSaveDialog({
   dynamic aid,
   String? bvid,
 }) {
+  if (Pref.longPressVideoToView && (aid != null || bvid?.isNotEmpty == true)) {
+    UserHttp.toViewLater(aid: aid, bvid: bvid);
+    return;
+  }
+
   SmartDialog.show(
     animationType: .centerScale_otherSlide,
     builder: (context) {

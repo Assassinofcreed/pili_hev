@@ -57,6 +57,8 @@ class _PopularPreciousPageState extends State<PopularPreciousPage>
                 PageUtils.toVideoPage(
                   bvid: item.bvid,
                   cid: item.cid!,
+                  cover: item.cover,
+                  title: item.title,
                   dimension: item.dimension,
                   extraArguments: {
                     'sourceType': SourceType.playlist,

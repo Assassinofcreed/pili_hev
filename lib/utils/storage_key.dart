@@ -252,6 +252,8 @@ abstract final class SettingBoxKey {
       dynamicsTabSort = 'dynamicsTabSort',
       mineActionSort = 'mineActionSort',
       mineCardSort = 'mineCardSort',
+      seamlessVideoTransition = 'seamlessVideoTransition',
+      longPressVideoToView = 'longPressVideoToView',
       tempPlayerConf = 'tempPlayerConf',
       reduceLuxColor = 'reduceLuxColor',
       liveCdnUrl = 'liveCdnUrl',

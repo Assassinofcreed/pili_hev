@@ -112,6 +112,7 @@ class VideoCardV extends StatelessWidget {
                             width: maxWidth,
                             height: maxHeight,
                             borderRadius: const .vertical(top: .circular(12)),
+                            forceSeamlessVideoTransition: true,
                           ),
                           if (videoItem.duration > 0)
                             PBadge(

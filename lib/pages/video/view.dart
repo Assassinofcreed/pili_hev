@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:io' show Platform;
 import 'dart:math';
 
@@ -8,6 +9,7 @@ import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/keep_alive_wrapper.dart';
 import 'package:PiliPlus/common/widgets/route_aware_mixin.dart';
+import 'package:PiliPlus/common/widgets/seamless_video_transition.dart';
 import 'package:PiliPlus/common/widgets/scaffold/mini_scaffold.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/scroll_behavior.dart'
@@ -84,8 +86,19 @@ class VideoDetailPageV extends StatefulWidget {
 }
 
 class _VideoDetailPageVState extends State<VideoDetailPageV>
-    with RouteAware, RouteAwareMixin, WidgetsBindingObserver {
+    with
+        RouteAware,
+        RouteAwareMixin,
+        WidgetsBindingObserver,
+        TickerProviderStateMixin {
   final heroTag = Get.arguments['heroTag'];
+  final String? seamlessTransitionTag = Get.arguments['seamlessTransitionTag'];
+  bool _mountSeamlessPlayer = false;
+  bool _showSeamlessSnapshot = false;
+  bool _seamlessDeferredContentReady = false;
+  bool _seamlessFirstFrameWatchStarted = false;
+  late final AnimationController _seamlessSnapshotOpacity;
+  late final Future<void> _seamlessTransitionFinished;
 
   late final VideoDetailController videoDetailController;
   late final VideoReplyController _videoReplyController;
@@ -139,6 +152,19 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   void initState() {
     super.initState();
 
+    _showSeamlessSnapshot = seamlessTransitionTag != null;
+    _mountSeamlessPlayer = seamlessTransitionTag == null;
+    _seamlessSnapshotOpacity = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 300),
+      value: seamlessTransitionTag == null ? 0 : 1,
+    );
+    _seamlessTransitionFinished = seamlessTransitionTag == null
+        ? Future<void>.value()
+        : SeamlessVideoTransitionCoordinator.instance.waitForArrival(
+            seamlessTransitionTag,
+          );
+
     PlPlayerController.setPlayCallBack(playCallBack);
     videoDetailController = Get.put(VideoDetailController(), tag: heroTag);
 
@@ -167,6 +193,19 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
     videoSourceInit();
 
+    if (seamlessTransitionTag != null) {
+      unawaited(_waitForSeamlessTransition());
+      Future<void>.delayed(const Duration(seconds: 15), () {
+        if (mounted && _showSeamlessSnapshot) {
+          setState(() {
+            _mountSeamlessPlayer = true;
+            _seamlessDeferredContentReady = true;
+          });
+          _hideSeamlessSnapshot();
+        }
+      });
+    }
+
     addObserverMobile(this);
   }
 
@@ -178,6 +217,61 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       plPlayerController!
         ..addStatusLister(playerListener)
         ..addPositionListener(positionListener);
+    }
+  }
+
+  Future<void> _waitForSeamlessTransition() async {
+    await _seamlessTransitionFinished;
+    if (!mounted || !_showSeamlessSnapshot) {
+      return;
+    }
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || !_showSeamlessSnapshot) {
+      return;
+    }
+    setState(() => _seamlessDeferredContentReady = true);
+    if (!videoDetailController.autoPlay) {
+      _hideSeamlessSnapshot(animate: false);
+    }
+  }
+
+  void _hideSeamlessSnapshot({bool animate = true}) {
+    if (!_showSeamlessSnapshot) {
+      return;
+    }
+    setState(() => _showSeamlessSnapshot = false);
+    if (animate) {
+      _seamlessSnapshotOpacity.animateTo(0);
+    } else {
+      _seamlessSnapshotOpacity.value = 0;
+    }
+  }
+
+  Future<void> _watchSeamlessFirstFrame() async {
+    if (!_showSeamlessSnapshot || _seamlessFirstFrameWatchStarted) {
+      return;
+    }
+    final videoController =
+        videoDetailController.plPlayerController.videoController;
+    if (videoController == null) {
+      return;
+    }
+    _seamlessFirstFrameWatchStarted = true;
+    try {
+      await Future.wait([
+        videoController.waitUntilFirstFrameRendered,
+        _seamlessTransitionFinished,
+      ]).timeout(const Duration(seconds: 15));
+    } catch (_) {}
+    if (!mounted || !_showSeamlessSnapshot) {
+      return;
+    }
+    setState(() => _mountSeamlessPlayer = true);
+    await WidgetsBinding.instance.endOfFrame;
+    await Future<void>.delayed(const Duration(milliseconds: 96));
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted && _showSeamlessSnapshot) {
+      _hideSeamlessSnapshot();
     }
   }
 
@@ -211,6 +305,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   // 播放器状态监听
   Future<void> playerListener(PlayerStatus status) async {
+    _watchSeamlessFirstFrame();
     final isPlaying = status.isPlaying;
     try {
       if (videoDetailController.scrollCtr.hasClients) {
@@ -327,6 +422,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   @override
   void dispose() {
+    _seamlessSnapshotOpacity.dispose();
     plPlayerController
       ?..removeStatusLister(playerListener)
       ..removePositionListener(positionListener);
@@ -1445,6 +1541,25 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   Widget videoPlayer({required double width, required double height}) {
     final isFullScreen = this.isFullScreen;
+    final seamlessTag = seamlessTransitionTag;
+    final seamlessReturning = SeamlessVideoTransitionCoordinator.instance
+        .isReturning(seamlessTag);
+    if (seamlessTag != null && !_seamlessDeferredContentReady) {
+      return Stack(
+        children: [
+          const Positioned.fill(child: ColoredBox(color: Colors.black)),
+          Positioned.fill(
+            child: SeamlessVideoTransitionDestination(
+              tag: seamlessTag,
+              child: SeamlessVideoTransitionSnapshot(
+                tag: seamlessTag,
+                opacity: _seamlessSnapshotOpacity,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -1455,7 +1570,37 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           ),
         ),
 
-        plPlayer(width: width, height: height),
+        if (seamlessTag == null)
+          plPlayer(width: width, height: height)
+        else if (_mountSeamlessPlayer)
+          if (seamlessReturning == null)
+            plPlayer(width: width, height: height)
+          else
+            Positioned.fill(
+              child: ValueListenableBuilder<bool>(
+                valueListenable: seamlessReturning,
+                child: plPlayer(width: width, height: height),
+                builder: (context, isReturning, player) => Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (isReturning)
+                      SeamlessVideoTransitionSnapshot(tag: seamlessTag),
+                    Offstage(offstage: isReturning, child: player!),
+                  ],
+                ),
+              ),
+            ),
+
+        if (seamlessTag != null)
+          Positioned.fill(
+            child: SeamlessVideoTransitionDestination(
+              tag: seamlessTag,
+              child: SeamlessVideoTransitionSnapshot(
+                tag: seamlessTag,
+                opacity: _seamlessSnapshotOpacity,
+              ),
+            ),
+          ),
 
         Obx(() {
           if (!videoDetailController.autoPlay) {
@@ -1629,6 +1774,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     bool needRelated = true,
     bool needCtr = true,
   }) {
+    if (seamlessTransitionTag != null && !_seamlessDeferredContentReady) {
+      return const SizedBox.expand();
+    }
     if (videoDetailController.isFileSource) {
       return localIntroPanel(needCtr: needCtr);
     }
@@ -1732,6 +1880,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   }
 
   Widget get seasonPanel {
+    if (seamlessTransitionTag != null && !_seamlessDeferredContentReady) {
+      return const SizedBox.expand();
+    }
     final videoDetail = ugcIntroController.videoDetail.value;
     return KeepAliveWrapper(
       child: Column(
@@ -1829,11 +1980,16 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     );
   }
 
-  Widget videoReplyPanel({bool isNested = false}) => VideoReplyPanel(
-    key: videoReplyPanelKey,
-    isNested: isNested,
-    heroTag: heroTag,
-  );
+  Widget videoReplyPanel({bool isNested = false}) {
+    if (seamlessTransitionTag != null && !_seamlessDeferredContentReady) {
+      return const SizedBox.expand();
+    }
+    return VideoReplyPanel(
+      key: videoReplyPanelKey,
+      isNested: isNested,
+      heroTag: heroTag,
+    );
+  }
 
   // ai总结
   void showAiBottomSheet() {

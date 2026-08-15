@@ -42,6 +42,15 @@
 - Main files: `lib/models/common/nav_bar_config.dart`, `lib/models/common/dynamic/dynamics_type.dart`, `lib/models/common/mine_action_type.dart`, `lib/models/common/mine_card_type.dart`, `lib/pages/main/`, `lib/pages/dynamics/`, `lib/pages/mine/`, `lib/pages/fav/`, `lib/pages/later/`, `lib/pages/history/view.dart`, `lib/common/widgets/floating_navigation_bar.dart`, and the bar settings/storage-key files.
 - Validation: full Flutter 3.47 analysis of `lib` reported 0 errors and 0 warnings; all 34 remaining info diagnostics are present in the upstream baseline. `git diff --check` passed. Runtime navigation, nested-tab refresh, and empty-selection behavior remain pending on a device.
 
+### Cover long-press and seamless video transition
+
+- Long-press-to-Watch-Later remains opt-in (`longPressVideoToView=false`). With a valid `aid` or `bvid`, the existing PiliPlus `UserHttp.toViewLater` path is used; when disabled or no video identifier is available, the latest upstream cover preview/save dialog remains unchanged.
+- Seamless transition remains opt-in (`seamlessVideoTransition=false`). The latest upstream video-detail controller, history progress, multi-segment stream handling, playlist data, intro/reply layouts, and player widgets are retained. The local layer only records the pressed visible cover, owns a video-only 400 ms route, defers heavyweight destination content, and hands the snapshot to the real player after first-frame readiness.
+- Enter and return use one capped image snapshot and do not add network requests. Missing source, disabled setting, replacement navigation, route lookup failure, or incomplete arguments fall back to the ordinary PiliPlus route. A 15-second destination timeout forces the player/content visible instead of leaving a stale cover.
+- Recommendation cards that use the emote image style can explicitly register their cover. Weekly/precious playlist entries now pass the existing cover/title into `PageUtils.toVideoPage`, preserving their upstream playlist arguments.
+- Files: `lib/common/widgets/seamless_video_transition.dart`, `lib/common/widgets/image/image_save.dart`, `lib/common/widgets/image/network_img_layer.dart`, `lib/common/widgets/video_card/video_card_v.dart`, `lib/main.dart`, `lib/utils/page_utils.dart`, `lib/pages/video/view.dart`, the two popular-list views, settings models, and storage keys/accessors.
+- Validation: Flutter 3.47 targeted analysis of the route coordinator, image source layer, navigation helper, settings, and latest video page reported 0 errors and 0 warnings. The only diagnostic is the upstream `CachedNetworkImage.errorWidget` info already present in the baseline; `git diff --check` passed. Visual enter/return and weak-network fallback still require device verification.
+
 ## 2026-07-13 - 从 PiliNara 定制迁移至 PiliPlus 2.1.0
 
 - PiliPlus 上游基线：`c1aeaca09e24f67e75685c7744fd1aa0a94b439a`（Release 2.1.0）。

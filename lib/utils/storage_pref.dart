@@ -818,6 +818,11 @@ abstract final class Pref {
   static bool get enablePredictiveBack =>
       _setting.get(SettingBoxKey.enablePredictiveBack, defaultValue: false);
 
+  static bool get seamlessVideoTransition => _setting.get(
+    SettingBoxKey.seamlessVideoTransition,
+    defaultValue: false,
+  );
+
   static bool get enableQuickDouble =>
       _setting.get(SettingBoxKey.enableQuickDouble, defaultValue: true);
 
@@ -1061,6 +1066,9 @@ abstract final class Pref {
 
   static bool get enableImgMenu =>
       _setting.get(SettingBoxKey.enableImgMenu, defaultValue: false);
+
+  static bool get longPressVideoToView =>
+      _setting.get(SettingBoxKey.longPressVideoToView, defaultValue: false);
 
   static bool get showDynDispute =>
       _setting.get(SettingBoxKey.showDynDispute, defaultValue: false);
