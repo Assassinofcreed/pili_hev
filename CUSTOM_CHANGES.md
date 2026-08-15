@@ -24,6 +24,14 @@
 - Files: `android/app/src/main/AndroidManifest.xml`, `lib/common/widgets/flutter/pop_scope.dart`, `lib/pages/setting/models/style_settings.dart`, `lib/utils/storage.dart`, `lib/utils/storage_key.dart`, `lib/utils/storage_pref.dart`, and `lib/utils/theme_utils.dart`.
 - Validation: targeted Flutter 3.47 analysis reported no issues for all six touched Dart files; `git diff --check` passed.
 
+### Advanced danmaku merge
+
+- Advanced merge remains disabled by default through the upstream `mergeDanmaku` switch. When enabled, the player queues current segments ahead of prefetches, keeps one merge isolate per danmaku controller, merges across segment boundaries, and falls back to the original sorted segment if worker processing fails.
+- The existing local configuration and defaults are retained: 20-second window, pinyin normalization enabled, same-mode matching, subtitle/advanced skipping, configurable edit/cosine thresholds, count-marker placement, and logarithmic merged-item enlargement. Ordinary danmaku continues to use the upstream global font size.
+- The tracked `canvas_danmaku` extension renders optional per-item font size and count markers without an extra overlay. The pakku-derived normalization dictionary and its GPL-3.0 notice are bundled under `assets/danmaku_merge/`.
+- Files: `lib/pages/danmaku/controller.dart`, `lib/pages/danmaku/view.dart`, `lib/pages/setting/models/extra_settings.dart`, `lib/pages/setting/pages/danmaku_merge_setting.dart`, `lib/utils/danmaku_merge/`, `lib/utils/storage_key.dart`, `lib/utils/storage_pref.dart`, `assets/danmaku_merge/`, and `pubspec.yaml`.
+- Validation: Flutter 3.47 targeted analysis of the player integration, settings page, merge implementation, storage accessors, and local canvas library reported no issues; `git diff --check` passed. Runtime weak-network and high-density danmaku verification remains pending on a device.
+
 ## 2026-07-13 - 从 PiliNara 定制迁移至 PiliPlus 2.1.0
 
 - PiliPlus 上游基线：`c1aeaca09e24f67e75685c7744fd1aa0a94b439a`（Release 2.1.0）。

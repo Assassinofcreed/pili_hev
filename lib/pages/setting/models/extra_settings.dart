@@ -26,6 +26,7 @@ import 'package:PiliPlus/pages/common/slide/common_slide_page.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/pages/setting/models/model.dart';
+import 'package:PiliPlus/pages/setting/pages/danmaku_merge_setting.dart';
 import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/slider_dialog.dart';
 import 'package:PiliPlus/pages/video/reply/widgets/reply_item_grpc.dart';
@@ -271,6 +272,23 @@ List<SettingsModel> get extraSettings => [
     leading: Icon(Icons.merge),
     setKey: SettingBoxKey.mergeDanmaku,
     defaultVal: false,
+  ),
+  NormalModel(
+    title: '高级合并设置',
+    getSubtitle: () {
+      if (!Pref.mergeDanmaku) return '已关闭';
+      return '已启用，${Pref.mergeDanmakuWindowSeconds}s，'
+          '${Pref.mergeDanmakuCrossMode ? '跨类型' : '同类型'}';
+    },
+    leading: const Icon(Icons.tune),
+    onTap: (context, setState) async {
+      final changed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (context) => const DanmakuMergeSettingPage(),
+        ),
+      );
+      if (changed == true) setState();
+    },
   ),
   const SwitchModel(
     title: '显示热门推荐',
