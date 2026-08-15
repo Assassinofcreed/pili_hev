@@ -1,0 +1,132 @@
+# 本地定制变更
+
+本文件记录基于原始仓库 `bggRGjQaUbCoE/PiliPlus` 的私有本地定制。不得向任何远程仓库推送。
+
+## 2026-08-15 - PiliPlus 3.47 clean upstream migration baseline
+
+- Upstream baseline: `71ed689a259cd0e2ff5b482873b63230978fcd71` (`upstream/main`). The previous local head `f91b9e07072fa983a1cae114ad9f2ce8ad48948a` remains preserved by `backup/local-piliplus-before-20260815-sync`.
+- Migration branch: `codex/piliplus-upstream-sync-20260815`. The migration starts from the upstream tree and reapplies local behavior in small commits; the old aggregate migration commit is not merged or replayed.
+- Toolchain baseline: Flutter 3.47.0 and Microsoft OpenJDK 21.0.12 are installed side by side under `D:\SDK`; Android SDK Platform 37.0 is installed. The existing Flutter SDKs were not overwritten.
+- Upstream dependency compatibility: `file_picker` 12 returns `Uri` from `saveFile`. Desktop image/file saving now uses `File.fromUri` or `Uri.toFilePath` at the three affected call sites. This is required for the freshly fetched upstream dependency set to compile and does not change the save-dialog behavior.
+- Validation: dependency resolution finished with no tracked lock-file change; application-source analysis has 0 errors and 0 warnings (34 upstream info diagnostics); `git diff --check` passed; `assembleRelease -Pkotlin.incremental=false` succeeded in 4m 3s. APK: 68,052,380 bytes, SHA-256 `7EE78FC2C187C007DE36689A968A9650665F7C6357B8CDAE577AB2DA5894057C`. The non-incremental flag remains necessary for the machine's cross-drive Pub-cache layout.
+
+## 2026-07-13 - 从 PiliNara 定制迁移至 PiliPlus 2.1.0
+
+- PiliPlus 上游基线：`c1aeaca09e24f67e75685c7744fd1aa0a94b439a`（Release 2.1.0）。
+- 本地分支：`local-piliplus`。
+- 迁移策略：以 PiliPlus 当前页面、控制器、设置存储和路由为实现基础；不继续合并或参考 PiliNara 的后续代码。PiliPlus 已有能力优先直接复用，只补齐效果差异。
+- Git 状态：本次迁移尚未创建本地提交；未推送、未创建 PR。
+
+### 封面长按添加到稍后再看
+
+- 设置：`长按视频封面添加到稍后再看`，持久化键 `longPressVideoToView`，默认关闭。
+
+## 2026-07-13 - Advanced danmaku merge, predictive back, and local-cache import/export
+
+- Upstream baseline: `c1aeaca09e24f67e75685c7744fd1aa0a94b439a` (PiliPlus 2.1.0). No upstream dependency was upgraded.
+- Advanced danmaku merge is disabled by default (`mergeDanmaku=false`). When enabled it uses a persistent isolate, pinyin-aware normalization and configurable merge-window, similarity, mode, filtering, and count-marker settings. The pakku-derived normalization assets retain their GPL-3.0 notice in `assets/danmaku_merge/NOTICE.pakku`.
+- The current bgg canvas_danmaku source is fixed locally in `third_party/canvas_danmaku` and extended with optional per-item font size plus count-marker placement. Merged danmaku uses the configured logarithmic size; ordinary danmaku keeps the original global size. Count markers are rendered natively as `(N)` at 60% of the merged item's effective font size, with hidden, leading, and trailing placement following the existing setting.
+- Predictive back is disabled by default (`enablePredictiveBack=false`) and requires the existing page transition to be `Native`. It enables Android's back-invoked callback and routes GetX native transitions through the active Flutter page-transition theme. GetX 4.7.2 is fixed in `third_party/getx` at the current bgg source revision, with only that transition bridge changed.
+- Settings export now includes a `localCache` whitelist (history pause, block/filter lists, and danmaku rules). Import restores only valid recognized entries and merges them without clearing unrelated local cache data; old exports without that section remain accepted.
+- Main files: `lib/pages/danmaku/controller.dart`, `lib/pages/danmaku/view.dart`, `lib/utils/danmaku_merge/`, `lib/utils/storage.dart`, `lib/common/widgets/flutter/pop_scope.dart`, `lib/utils/theme_utils.dart`, `android/app/src/main/AndroidManifest.xml`, `third_party/getx/`, `pubspec.yaml`, and `pubspec.lock`.
+- Validation: `flutter pub get` succeeded using Flutter 3.44.6; targeted `dart analyze` for the advanced merge, local canvas renderer, and seamless transition page reported no issues; `git diff --check` passed; the seamless-first-frame-gate `assembleRelease "-Pkotlin.incremental=false"` succeeded in 1m 55s. Release APK SHA-256: `128F41AF7B3A24592A3F6A29DFB5F3487516F4C52262DE3589B917651A2EF3CB`. No commit, push, or PR was created.
+- 开启后，有 `aid` 或 `bvid` 的视频封面长按调用 PiliPlus 现有 `UserHttp.toViewLater`。
+- 关闭或缺少视频 ID 时继续显示 PiliPlus 原始封面预览。
+- 补丁：`lib/common/widgets/image/image_save.dart`、`lib/pages/setting/models/extra_settings.dart`、`lib/utils/storage_key.dart`、`lib/utils/storage_pref.dart`。
+
+### 导航定制
+
+- 主 Navbar 在 PiliPlus 原有首页、动态、我的之外，可选择并排序收藏、稍后再看、历史记录；新增入口默认不启用，至少保留一个主入口。
+- 默认首页若被隐藏、设置值无效或来自未来版本，安全回退到当前第一个可见入口或首页。
+- 浮动 Navbar 会按安全区域和屏幕宽度压缩各目的地，六个入口也不会超出屏幕。
+- 收藏、历史、稍后再看复用 PiliPlus 原页面；作为主入口时只调整标题布局。进入或重复点击稍后再看会触发当前分类的原生下拉刷新动画。
+- 保留旧定制行为：稍后再看页不显示 `播放全部` 悬浮按钮。
+- 动态页标签可选择、隐藏和排序；至少保留一个标签。默认仍是 PiliPlus 的全部、投稿、番剧、专栏、UP 顺序；隐藏默认标签时回退到首个可见标签。保留旧定制行为：移除发布动态 `+` 按钮。
+- “我的”页顶部快捷入口可选择和排序下载、历史、订阅、稍后再看、收藏；允许全部隐藏。卡片区可选择和排序历史、收藏、稍后再看，也允许全部隐藏。入口和收藏内容复用 PiliPlus 路由、登录状态和数据控制器。
+- 设置编辑器区分“没有保存值”和“用户明确保存空列表”，避免重启后恢复已隐藏项目。
+- 补丁：`lib/common/widgets/floating_navigation_bar.dart`、`lib/models/common/nav_bar_config.dart`、`lib/models/common/dynamic/dynamics_type.dart`、`lib/models/common/mine_action_type.dart`、`lib/models/common/mine_card_type.dart`、`lib/pages/main/controller.dart`、`lib/pages/main/view.dart`、`lib/pages/dynamics/controller.dart`、`lib/pages/dynamics/view.dart`、`lib/pages/mine/controller.dart`、`lib/pages/mine/view.dart`、`lib/pages/fav/view.dart`、`lib/pages/history/view.dart`、`lib/pages/later/base_controller.dart`、`lib/pages/later/controller.dart`、`lib/pages/later/child_view.dart`、`lib/pages/later/view.dart`、`lib/pages/setting/models/style_settings.dart`、`lib/pages/setting/pages/bar_set.dart`。
+
+### 无缝视频转场显示层
+
+- 设置：`无缝视频转场`，持久化键 `seamlessVideoTransition`，默认关闭；切换后立即重建可见卡片。
+- 开启后，从最近一次点击位置选择 URL 相同且可见的封面，截取已绘制图像作为单次快照，不增加网络请求。
+- 使用仅作用于视频页的 400 ms GetX 路由和 Hero 端点；进入和返回都保留共享封面运动，列表重建时可按封面 URL 与原始位置重新绑定来源。
+- 显示层交接：封面扩展期间不挂载重型播放器视图；400 ms 后挂载透明播放器；收到播放状态后再等待 96 ms，播放器以 220 ms 淡入，快照以 300 ms 淡出。15 秒无画面时强制显示 PiliPlus 播放器或错误界面。
+- 找不到封面、替换路由、关闭设置或参数不完整时，直接回退 PiliPlus 原始路由，不影响普通播放。
+- 补丁：`lib/common/widgets/seamless_video_transition.dart`、`lib/common/widgets/image/network_img_layer.dart`、`lib/main.dart`、`lib/utils/page_utils.dart`、`lib/pages/video/view.dart`、`lib/pages/popular_precious/view.dart`、`lib/pages/popular_series/view.dart`、`lib/pages/setting/models/style_settings.dart`。
+
+### 平板导航与播放稳定性
+
+- 开启 PiliPlus 的横屏适配时，主界面固定使用 130 逻辑像素的带标签 `NavigationDrawer`，不再依赖厂商设备是否命中 Flutter 的平板阈值；普通侧栏固定为 80 逻辑像素。
+- 横屏适配开启时，首次取流和手动开始播放都不再自动进入全屏，保留 PiliPlus 的视频、简介、相关内容和评论分栏；手动全屏仍可用。关闭横屏适配时维持 PiliPlus 原行为。
+- 播放器半屏和全屏手势调整亮度、音量时分别按 1% 和 5% 分段触发 `selectionClick`；遵循 PiliPlus 现有“振动反馈”总开关，只在移动端手势路径工作。
+- 设置导出时，正常设置区只写入 PiliPlus 可识别的主导航索引 0-2；完整本地值放入 `_piliLocalSettings`。本地重新导入会恢复完整值，纯 PiliPlus 可忽略扩展对象。无效默认页安全回退到首页。
+- 补丁：`lib/pages/main/view.dart`、`lib/pages/video/view.dart`、`lib/plugin/pl_player/view/view.dart`、`lib/utils/feed_back.dart`、`lib/utils/storage.dart`、`lib/utils/storage_pref.dart`。
+
+### 当前验证
+
+- 已并行安装 Flutter 3.44.6 到 `D:\SDK\flutter-3.44.6`；原 `D:\SDK\flutter` 3.44.2 未被覆盖。
+- `flutter pub get` 成功；`pubspec.lock` 和项目配置没有产生 Git 变更，未升级锁定依赖。
+- `dart format` 已覆盖本次修改的 33 个 Dart 文件；复检为 0 个需格式化文件。
+- `flutter analyze` 完成：0 个 error、0 个 warning、37 个 PiliPlus 既有 info。涉及本次触碰文件的 `network_img_layer.dart:93` 为上游原有 `errorWidget` 弃用提示。
+- 首次 Debug 构建因 Kotlin 增量缓存无法跨 `C:` Pub 缓存与 `D:` 项目计算相对路径而失败；关闭 Kotlin 增量编译后，`assembleDebug` 成功。
+- Debug APK：`build/app/outputs/flutter-apk/app-debug.apk`，133,771,782 字节，SHA-256 `772E01BA2B3A68F1CF6361EC801AD62C8065286E56EC0FB9C9CAA132E5EDF4B4`。
+- `assembleRelease -Pkotlin.incremental=false` 成功；输出仅包含 PiliPlus 插件现有的 compileSdk、Kotlin/Gradle 迁移和弃用警告。
+- Release APK：`build/app/outputs/flutter-apk/app-release.apk`，68,134,155 字节，SHA-256 `EB5C851ED1CD2E3AE20FA6F4DD4602954729EB012729B58A942333F1A55406FE`。
+- `git diff --check` 通过；未发现合并冲突标记，构建产物均被 Git 忽略。
+- 仓库没有 `test/` 或 `integration_test/` 测试文件，无法运行项目自动化测试套件。
+- 尚待平板真机验证：六入口导航、稍后再看刷新、无缝转场进入/返回、横屏分栏不自动全屏，以及亮度/音量分段触感。
+
+## 2026-07-14 - Seamless transition performance and main-navigation actions
+
+- Upstream baseline: `c1aeaca09e24f67e75685c7744fd1aa0a94b439a` (PiliPlus 2.1.0). `git fetch upstream` confirmed no newer overlapping upstream implementation.
+- Seamless transition remains disabled by default. The destination Hero stays black while the cover flies, heavyweight video detail subtrees are deferred, and the single snapshot is size-capped. On return, the player is replaced by that snapshot while the remaining detail page lightly scales, drops, and fades; no full-screen black scrim is used.
+- Recommendation video cards explicitly register their cover as a seamless-transition source while retaining the existing emote-style card layout. Actual emote images remain excluded from transition registration.
+- Main navigation now dispatches page-owned actions after the main page is settled. Favorites, Watch Later, and History refresh the active child with its existing refresh indicator when switched to; a repeat tap scrolls that active child to the top. First lazy loading is treated as the switch refresh and is not requested twice. Home, Dynamics, and Mine retain upstream behavior.
+- Files: `lib/common/widgets/image/network_img_layer.dart`, `lib/common/widgets/video_card/video_card_v.dart`, `lib/pages/main/main_tab_action_controller.dart`, `lib/utils/extension/programmatic_refresh_ext.dart`, `lib/pages/main/controller.dart`, and the Favorites, Watch Later, and History views.
+- Validation: targeted Flutter 3.44.6 `dart analyze` for the layered return transition has no issues. `git diff --check` passed. Final `android/gradlew.bat assembleRelease "-Pkotlin.incremental=false"` succeeded in 2m 50s. Release APK: `build/app/outputs/flutter-apk/app-release.apk`, 68,492,724 bytes, SHA-256 `56D89C7CAFA2139C24E33EC5E75693035B9F3B1FC7188D4A2DD17AD8107450F5`. Device verification remains pending.
+- Local commit: `dbf0cc1a3` (`feat(local): layered return transition and tab refresh fixes`); no push or PR was created. No ADB device was connected, so recommendation and all active-subpage refresh/top behavior still require device verification.
+## 2026-07-14 - Immediate active-tab scroll-to-top
+
+- Upstream baseline: `c1aeaca09e24f67e75685c7744fd1aa0a94b439a` (PiliPlus 2.1.0). No overlapping upstream implementation was adopted.
+- Re-selecting the active Favorites, Watch Later, or History main-navigation entry now starts the active child list's existing return-to-top action synchronously. It no longer waits for an unrelated list touch to produce another frame.
+- Switch-in refresh remains deferred until the destination page is settled. Any intentionally queued main-tab action requests a visual update, preventing a frame callback from remaining pending when no other repaint is scheduled.
+- Files: `lib/pages/main/main_tab_action_controller.dart`, `lib/pages/main/controller.dart`, `lib/pages/fav/main_tab_controller.dart`, `lib/pages/fav/view.dart`, `lib/pages/later/view.dart`, and `lib/pages/history/view.dart`.
+- Validation: targeted Flutter 3.44.6 `dart analyze` reported no errors or warnings; it retained only the pre-existing `cascade_invocations` info in `lib/pages/main/controller.dart`. `git diff --check` passed. `android/gradlew.bat assembleRelease "-Pkotlin.incremental=false"` succeeded in 2m 34s. Release APK: `build/app/outputs/flutter-apk/app-release.apk`, 68,492,644 bytes, SHA-256 `C0476C6FC106BDFA0769FA63BC46EB9EF73E641E887D496C61D9967D10B745D4`. Device verification remains pending.
+
+## 2026-07-15 - Seamless return lifecycle and tablet Favorites initialization fixes
+
+- Upstream baseline: `c1aeaca09e24f67e75685c7744fd1aa0a94b439a` (PiliPlus 2.1.0). The fixes retain the local seamless transition and configurable main-navigation behavior; no overlapping upstream implementation is adopted.
+- A route-internal pop, such as closing a persistent player BottomSheet, can be consumed by Flutter `LocalHistoryEntry` without leaving the video page. The seamless route now switches the player to the return snapshot only after `super.didPop` confirms the page will actually pop, preventing a still-active player from being left Offstage with audio continuing.
+- Favorites and main-tab action controllers are now registered eagerly with `MainController`, so a Favorites page constructed from the tablet drawer or rail can always resolve its controller on first build instead of showing a Release-mode blank page.
+- Files: `lib/common/widgets/seamless_video_transition.dart`, `lib/pages/main/controller.dart`.
+- Validation: Flutter 3.44.6 bundled Dart 3.12.2 formatted the two Dart files with 0 changes; targeted analysis reported no errors or warnings and retained only the pre-existing `cascade_invocations` info in `lib/pages/main/controller.dart`; `git diff --check` passed; `android/gradlew.bat assembleRelease "-Pkotlin.incremental=false"` succeeded in 3m 12s. Release APK: `build/app/outputs/flutter-apk/app-release.apk`, 68,493,956 bytes, SHA-256 `2B29D59AF08D6694E21315D77695360FD30A6310956FF06EBD06EC41269607C5`. No ADB device was connected, so tablet device verification remains pending.
+
+## 2026-07-17 - Seamless fullscreen transition for landscape adaptation
+
+- Upstream baseline: `c1aeaca09e24f67e75685c7744fd1aa0a94b439a` (PiliPlus 2.1.0). A live `git ls-remote` check confirmed that official `main` still points to this commit; upstream has no overlapping fullscreen layout animation.
+- When `horizontalScreen` is enabled, entering or exiting fullscreen now reuses the local seamless transition's 400 ms motion curve. The live player continuously expands or contracts while the intro, related-video, reply, and season panels clip, fade, scale, and shift out or back in without losing their state.
+- The fullscreen controller applies the forward cubic curve in both directions: because `animateTo(0)` already reverses the value progression, this reproduces the existing Hero return's fast initial contraction and soft final settle instead of double-flipping the reverse curve.
+- The transition covers wide landscape, split fallback, vertical-video three-column, and almost-square layouts for every `isFullScreen` state change. It does not depend on `seamlessVideoTransition`; disabling landscape adaptation retains the PiliPlus layout, fullscreen controller, orientation handling, and existing animations unchanged. Viewport changes during a running transition safely snap to the current fullscreen state.
+- Files: `lib/common/widgets/seamless_video_transition.dart`, `lib/pages/video/view.dart`.
+- Validation: Flutter 3.44.6 formatted the two Dart files; targeted `dart analyze` reported no issues; `git diff --check` passed; `android/gradlew.bat assembleRelease "-Pkotlin.incremental=false"` succeeded in 2m 15s. Release APK: `build/app/outputs/flutter-apk/app-release.apk`, 68,496,880 bytes, SHA-256 `F2C5C97737B17CD657E84EA80C8C7A99BBBB368EB170BDDE793B919277115124`. No ADB device was connected, so tablet animation and playback-continuity verification remains pending.
+- Follow-up validation after the return-curve correction: formatter reported 0 changes; targeted analysis reported no issues; `git diff --check` passed; Release build succeeded in 1m 36s. APK: 68,497,308 bytes, SHA-256 `B2260A0A610124A0211BAEDCA38D9A7417ECF72984952F4C9E835E83B24D83B3`.
+- No local commit, push, or PR was created.
+- Performance follow-up: fullscreen state now switches the real layout once, while a temporary `SimpleVideo` layer using the same live media_kit Texture interpolates between the measured source and target rectangles. The real player remains mounted but transparent during the 400 ms flight; return reveals the target panels through a black scrim, and player controls, danmaku, and subtitles are hidden only during that flight. The shared transformation controller preserves user video scaling.
+- Performance follow-up validation: formatter reported 0 changes; targeted analysis reported no issues; `git diff --check` passed; Release build succeeded in 1m 35s. APK: 68,512,736 bytes, SHA-256 `8BD62F29E2D6C17D198F1B01577C2113DCC0A87E3E8493CE89C951CFB56E1A33`. No ADB device was connected, so GPU-frame pacing and transition continuity still require device verification.
+- Final validation after the portrait/PiP guard: formatter reported 0 changes; targeted analysis reported no issues; `git diff --check` passed; Release build succeeded in 1m 31s. APK: 68,513,416 bytes, SHA-256 `3D9D30B6CFA7185000ABC30C6EC66641AA168A1851CD58309F96AA9FA480207C`. No ADB device was connected, so GPU-frame pacing and transition continuity still require device verification.
+- Curve restoration follow-up: the GPU overlay now transforms the raw controller value with `Cubic(0.32, 0.72, 0, 1)` before interpolating its rectangle, black return scrim, or an interrupted flight's current rectangle. This restores the local seamless transition timing in both directions and prevents linear reverse interruptions.
+- Curve restoration validation: formatter reported 0 changes; targeted analysis reported no issues; sampled progress is 27.0% at 10%, 77.9% at 25%, 95.5% at 50%, and 99.2% at 75% elapsed time; `git diff --check` passed; Release build succeeded in 1m 31s. APK: 68,513,964 bytes, SHA-256 `E6A732A26C293DF48DD2486BE33883C050678A5FF071C525EC811F852FF24900`. No ADB device was connected, so final visual verification remains pending.
+- Local implementation commit: c5832deff.
+
+## 2026-08-15 - Retained landscape-fullscreen overlay fix
+
+- Upstream baseline: `c1aeaca09e24f67e75685c7744fd1aa0a94b439a` (PiliPlus 2.1.0). The current official `main` was checked before editing and still uses the upstream direct fullscreen layout; it has no equivalent local GPU-overlay implementation or overlapping cleanup fix.
+- Runtime diagnosis on a vivo PA2473 running Android 16 reproduced a five-minute stuck state in the installed APK whose SHA-256 exactly matched the repository Release artifact (`E6A732A26C293DF48DD2486BE33883C050678A5FF071C525EC811F852FF24900`). The temporary root overlay kept drawing only the shared video Texture and black scrim, while the real player host containing controls, danmaku, and subtitles stayed transparent. Input and playback remained responsive, with no crash, ANR, OOM, decoder failure, or physical display-rotation failure.
+- Root cause: `PlPlayerController.isFullScreen` is shared, while pushed video routes remain mounted. A hidden earlier video route could therefore start the same root-overlay animation with its `TickerMode` disabled; its animation completion callback never ran and the overlay remained indefinitely.
+- Hidden video routes now cancel their fullscreen subscription and synchronously remove any temporary overlay in `didPushNext`; `didPopNext` restores the snapped shared state and subscribes again. Only the current, visible, ticker-enabled route may create the GPU overlay.
+- Every overlay exit path now converges on one idempotent cleanup routine. Animation cancellation uses `whenCompleteOrCancel`, app-background/viewport/route/dispose paths snap to the current fullscreen state, and a 700 ms hard timeout removes an overlay even if a future frame or ticker completion is lost. The existing 400 ms curve and normal landscape/fullscreen behavior are retained.
+- No setting, dependency, storage format, upstream-default behavior, or non-landscape player path was changed. Files: `lib/pages/video/view.dart`, `CUSTOM_CHANGES.md`.
+- Validation: Flutter 3.44.6 formatted the Dart file; targeted `dart analyze lib/pages/video/view.dart` reported no issues; `git diff --check` passed; the repository has no `test/` suite. The Android Release build succeeded in 1m 56s using the pinned Flutter SDK and a checksum-verified portable Microsoft OpenJDK 21.0.12, without changing dependencies. APK: `build/app/outputs/flutter-apk/app-release.apk`, 68,517,184 bytes, SHA-256 `1BB35C46A09EADBC6C7C6CCF9552AA01C127CBDDF40DB175288D8E4B8B4E55A5`.
+- USB validation: `adb install -r` preserved app data and installed the exact APK hash on the Android 16 vivo PA2473. A four-route video stack (A-to-B-to-C-to-D) covered swipe-to-enter, button enter/exit, back-to-exit, dense danmaku, visible real controls, and returning from D to C before entering fullscreen again. Every transition restored the expected full or split layout; the retained half-screen Texture/black-overlay failure did not recur. The fresh process stayed alive with zero Flutter/FATAL/OOM/ticker/lifecycle critical-log matches. Existing caught media_kit Surface replacement warnings can still occur while switching videos and remain a separate resource follow-up.
+- No local commit, push, or PR was created.
