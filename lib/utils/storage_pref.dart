@@ -173,12 +173,16 @@ abstract final class Pref {
       MsgUnReadType.values.toSet();
 
   static NavigationBarType get defaultHomePage =>
-      NavigationBarType.values[defaultHomePageIndex];
+      NavigationBarType.values.elementAtOrNull(defaultHomePageIndex) ??
+      NavigationBarType.home;
 
-  static int get defaultHomePageIndex => _setting.get(
-    SettingBoxKey.defaultHomePage,
-    defaultValue: NavigationBarType.home.index,
-  );
+  static int get defaultHomePageIndex {
+    final value = _setting.get(
+      SettingBoxKey.defaultHomePage,
+      defaultValue: NavigationBarType.home.index,
+    );
+    return value is int ? value : NavigationBarType.home.index;
+  }
 
   static int get previewQ =>
       _setting.get(SettingBoxKey.previewQuality, defaultValue: 100);
@@ -769,6 +773,9 @@ abstract final class Pref {
         SettingBoxKey.pageTransition,
         defaultValue: Transition.native.index,
       )];
+
+  static bool get enablePredictiveBack =>
+      _setting.get(SettingBoxKey.enablePredictiveBack, defaultValue: false);
 
   static bool get enableQuickDouble =>
       _setting.get(SettingBoxKey.enableQuickDouble, defaultValue: true);

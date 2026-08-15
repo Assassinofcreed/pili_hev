@@ -16,6 +16,14 @@
 - `pubspec.yaml` points only these two packages to tracked sources under `third_party/`. The canvas patch adds optional per-item font sizing and native count-marker placement needed by merged danmaku. The GetX patch delegates `Transition.native` to Flutter's active `PageTransitionsTheme`, which is required by the opt-in predictive-back bridge.
 - Analyzer exclusions cover only dependency-owned tests and examples. The application and both dependency `lib` trees were analyzed together with 0 errors and 0 warnings; the remaining 49 diagnostics are info-level findings already present in upstream application or dependency code. `git diff --check` passed.
 
+### Predictive back and settings portability
+
+- Predictive back remains opt-in (`enablePredictiveBack=false`) and is exposed beside the upstream page-transition selector. Android's back-invoked callback is enabled at manifest level, while the predictive transition builder is selected only by the local setting; GetX `Transition.native` uses the tracked dependency bridge from the previous migration commit.
+- The custom `PopScopeState` now registers against `ModalRoute.of(context)` during dependency changes instead of assuming the global GetX route is the owning route. This preserves nested-route correctness on the Flutter 3.47 baseline.
+- Settings export preserves full local navigation values in `_piliLocalSettings`, while its ordinary `setting` object remains consumable by an unmodified three-tab PiliPlus build. Recognized `localCache` entries are encoded explicitly and merged on import without clearing unrelated cache; exports without either extension remain accepted.
+- Files: `android/app/src/main/AndroidManifest.xml`, `lib/common/widgets/flutter/pop_scope.dart`, `lib/pages/setting/models/style_settings.dart`, `lib/utils/storage.dart`, `lib/utils/storage_key.dart`, `lib/utils/storage_pref.dart`, and `lib/utils/theme_utils.dart`.
+- Validation: targeted Flutter 3.47 analysis reported no issues for all six touched Dart files; `git diff --check` passed.
+
 ## 2026-07-13 - 从 PiliNara 定制迁移至 PiliPlus 2.1.0
 
 - PiliPlus 上游基线：`c1aeaca09e24f67e75685c7744fd1aa0a94b439a`（Release 2.1.0）。

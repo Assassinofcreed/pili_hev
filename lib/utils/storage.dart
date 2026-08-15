@@ -3,12 +3,14 @@ import 'dart:typed_data';
 
 import 'package:PiliPlus/models/model_owner.dart';
 import 'package:PiliPlus/models/user/danmaku_rule_adapter.dart';
+import 'package:PiliPlus/models/user/danmaku_rule.dart';
 import 'package:PiliPlus/models/user/info.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account_adapter.dart';
 import 'package:PiliPlus/utils/accounts/account_type_adapter.dart';
 import 'package:PiliPlus/utils/accounts/cookie_jar_adapter.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/set_int_adapter.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
@@ -16,6 +18,18 @@ import 'package:hive_ce/hive.dart';
 import 'package:path/path.dart' as path;
 
 abstract final class GStorage {
+  static const _localCustomSettingsKey = '_piliLocalSettings';
+  static const _upstreamNavigationBarCount = 3;
+
+  static const exportableLocalCacheKeys = <String>[
+    LocalCacheKey.historyPause,
+    LocalCacheKey.blackMids,
+    LocalCacheKey.dynamicsBlockedMids,
+    LocalCacheKey.whitelistMids,
+    LocalCacheKey.recommendBlockedMids,
+    LocalCacheKey.replyBlockedMids,
+    LocalCacheKey.danmakuFilterRules,
+  ];
   static late final Box<UserInfoData> userInfo;
   static late final Box<dynamic> historyWord;
   static late final Box<dynamic> localCache;
@@ -78,9 +92,41 @@ abstract final class GStorage {
   }
 
   static String exportAllSettings() {
+    final settingData = Map<dynamic, dynamic>.from(setting.toMap());
+    final localCustomSettings = <String, dynamic>{};
+
+    final localCacheData = <String, dynamic>{};
+    final navBarSort = settingData[SettingBoxKey.navBarSort];
+    if (navBarSort is List) {
+      localCustomSettings[SettingBoxKey.navBarSort] = navBarSort;
+      settingData[SettingBoxKey.navBarSort] = navBarSort
+          .whereType<int>()
+          .where((index) => index >= 0 && index < _upstreamNavigationBarCount)
+          .toList();
+    }
+
+    final defaultHomePage = settingData[SettingBoxKey.defaultHomePage];
+    if (defaultHomePage != null) {
+      localCustomSettings[SettingBoxKey.defaultHomePage] = defaultHomePage;
+      if (defaultHomePage is! int ||
+          defaultHomePage < 0 ||
+          defaultHomePage >= _upstreamNavigationBarCount) {
+        settingData[SettingBoxKey.defaultHomePage] = 0;
+      }
+    }
+
+    for (final key in exportableLocalCacheKeys) {
+      if (localCache.containsKey(key)) {
+        localCacheData[key] = _encodeLocalCacheValue(key, localCache.get(key));
+      }
+    }
+
     return Utils.jsonEncoder.convert({
-      setting.name: setting.toMap(),
+      setting.name: settingData,
       video.name: video.toMap(),
+      if (localCustomSettings.isNotEmpty)
+        _localCustomSettingsKey: localCustomSettings,
+      if (localCacheData.isNotEmpty) localCache.name: localCacheData,
     });
   }
 
@@ -90,10 +136,91 @@ abstract final class GStorage {
   static Future<List<void>> importAllJsonSettings(
     Map<String, dynamic> map,
   ) {
+    final settingData = Map<dynamic, dynamic>.from(
+      map[setting.name] as Map,
+    );
+    if (map[_localCustomSettingsKey] case final Map localCustomSettings) {
+      settingData.addAll(localCustomSettings);
+    }
+    final videoData = Map<dynamic, dynamic>.from(map[video.name] as Map);
+    final localCacheData = _decodeLocalCacheData(map[localCache.name]);
     return Future.wait([
-      setting.clear().then((_) => setting.putAll(map[setting.name])),
-      video.clear().then((_) => video.putAll(map[video.name])),
+      setting.clear().then((_) => setting.putAll(settingData)),
+      video.clear().then((_) => video.putAll(videoData)),
+      if (localCacheData.isNotEmpty) localCache.putAll(localCacheData),
     ]);
+  }
+
+  static Map<String, dynamic> _decodeLocalCacheData(Object? rawData) {
+    if (rawData is! Map) return const <String, dynamic>{};
+
+    final data = <String, dynamic>{};
+    for (final key in exportableLocalCacheKeys) {
+      if (!rawData.containsKey(key)) continue;
+      try {
+        final decoded = _decodeLocalCacheValue(key, rawData[key]);
+        if (decoded != null) data[key] = decoded;
+      } catch (_) {}
+    }
+    return data;
+  }
+
+  static dynamic _encodeLocalCacheValue(String key, dynamic value) {
+    return switch (key) {
+      LocalCacheKey.blackMids || LocalCacheKey.dynamicsBlockedMids =>
+        value is Set ? value.toList() : value,
+      LocalCacheKey.whitelistMids ||
+      LocalCacheKey.recommendBlockedMids ||
+      LocalCacheKey.replyBlockedMids =>
+        value is Map ? value.map((k, v) => MapEntry(k.toString(), v)) : value,
+      LocalCacheKey.danmakuFilterRules =>
+        value is RuleFilter
+            ? <String, dynamic>{
+                'dmFilterString': value.dmFilterString,
+                'dmRegExp': value.dmRegExp.map((e) => e.pattern).toList(),
+                'dmUid': value.dmUid.toList(),
+              }
+            : value,
+      _ => value,
+    };
+  }
+
+  static dynamic _decodeLocalCacheValue(String key, dynamic value) {
+    return switch (key) {
+      LocalCacheKey.historyPause => value is bool ? value : null,
+      LocalCacheKey.blackMids || LocalCacheKey.dynamicsBlockedMids =>
+        value is List
+            ? value
+                  .whereType<num>()
+                  .where((element) => element == element.toInt())
+                  .map((element) => element.toInt())
+                  .toSet()
+            : null,
+      LocalCacheKey.whitelistMids ||
+      LocalCacheKey.recommendBlockedMids ||
+      LocalCacheKey.replyBlockedMids =>
+        value is Map
+            ? value.map(
+                (k, v) => MapEntry(k.toString(), v is String ? v : '$v'),
+              )
+            : null,
+      LocalCacheKey.danmakuFilterRules =>
+        value is Map
+            ? RuleFilter(
+                (value['dmFilterString'] as List? ?? const <dynamic>[])
+                    .whereType<String>()
+                    .toList(),
+                (value['dmRegExp'] as List? ?? const <dynamic>[])
+                    .whereType<String>()
+                    .map((pattern) => RegExp(pattern, caseSensitive: false))
+                    .toList(),
+                (value['dmUid'] as List? ?? const <dynamic>[])
+                    .whereType<String>()
+                    .toSet(),
+              )
+            : null,
+      _ => null,
+    };
   }
 
   static void regAdapter() {

@@ -103,6 +103,14 @@ List<SettingsModel> get styleSettings => [
     onTap: _showTransitionDialog,
   ),
   const SwitchModel(
+    title: '预测性返回动画',
+    subtitle: '开启后可预览上一页及桌面，需将页面过渡动画设为 Native',
+    leading: Icon(Icons.swipe_left_outlined),
+    setKey: SettingBoxKey.enablePredictiveBack,
+    defaultVal: false,
+    needReboot: true,
+  ),
+  const SwitchModel(
     title: '优化平板导航栏',
     leading: Icon(Icons.auto_fix_high),
     setKey: SettingBoxKey.optTabletNav,
