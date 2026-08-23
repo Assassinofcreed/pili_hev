@@ -10,6 +10,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  material_ui: any
+  cupertino_ui: any
   web: ">=0.5.0 <2.0.0"
 
 dev_dependencies:
