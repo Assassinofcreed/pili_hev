@@ -185,7 +185,8 @@ class _HistoryPageState extends State<HistoryPage>
 
   AppBar get _buildAppBar => AppBar(
     primary: !widget.isMainTab,
-    centerTitle: widget.isMainTab,
+    centerTitle: false,
+    titleSpacing: widget.isMainTab ? 24 : null,
     title: const Text('观看记录'),
     actions: [
       IconButton(
