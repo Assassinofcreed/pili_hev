@@ -85,7 +85,8 @@ class _FavPageState extends State<FavPage> with SingleTickerProviderStateMixin {
     return SimpleScaffold(
       appBar: AppBar(
         primary: !widget.isMainTab,
-        centerTitle: widget.isMainTab,
+        centerTitle: false,
+        titleSpacing: widget.isMainTab ? 24 : null,
         title: const Text('我的收藏'),
         actions: [
           Obx(
