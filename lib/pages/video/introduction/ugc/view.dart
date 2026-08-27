@@ -7,6 +7,7 @@ import 'package:PiliPlus/common/widgets/expandable.dart';
 import 'package:PiliPlus/common/widgets/gesture/tap_gesture_recognizer.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/pendant_avatar.dart';
+import 'package:PiliPlus/common/widgets/sponsor_block_label.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart'
     show ReloadScrollPhysics;
 import 'package:PiliPlus/common/widgets/selection_text.dart';
@@ -338,51 +339,10 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
       final videoLabel = videoDetailCtr.videoLabel.value;
       final textSpan = TextSpan(
         children: [
-          if (videoLabel.isNotEmpty) ...[
+          if (videoLabel != null) ...[
             WidgetSpan(
               alignment: .middle,
-              child: Container(
-                padding: const .symmetric(horizontal: 4, vertical: 2),
-                decoration: BoxDecoration(
-                  color: colorScheme.secondaryContainer,
-                  borderRadius: const BorderRadius.all(Radius.circular(4)),
-                ),
-                child: Row(
-                  mainAxisSize: .min,
-                  children: [
-                    Stack(
-                      clipBehavior: .none,
-                      alignment: Alignment.center,
-                      children: [
-                        Icon(
-                          Icons.shield_outlined,
-                          size: 16,
-                          color: colorScheme.onSecondaryContainer,
-                        ),
-                        Icon(
-                          Icons.play_arrow_rounded,
-                          size: 12,
-                          color: colorScheme.onSecondaryContainer,
-                        ),
-                      ],
-                    ),
-                    Text(
-                      videoLabel,
-                      textScaler: TextScaler.noScaling,
-                      strutStyle: const StrutStyle(
-                        leading: 0,
-                        height: 1,
-                        fontSize: 13,
-                      ),
-                      style: TextStyle(
-                        height: 1,
-                        fontSize: 13,
-                        color: colorScheme.onSecondaryContainer,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              child: SponsorBlockTitleLabel(category: videoLabel),
             ),
             const TextSpan(text: ' '),
           ],

@@ -39,6 +39,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
   bool _blockToast = Pref.blockToast;
   String _blockServer = Pref.blockServer;
   bool _blockTrack = Pref.blockTrack;
+  bool _showLabelsOnCovers = Pref.showSponsorBlockLabelsOnCovers;
   final _serverStatus = Rxn<bool>();
   final _userInfo = LoadingState<UserInfo>.loading().obs;
 
@@ -273,6 +274,38 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
     },
   );
 
+  Widget _coverLabelItem(TextStyle titleStyle, TextStyle subTitleStyle) =>
+      Builder(
+        builder: (context) {
+          void update() {
+            _showLabelsOnCovers = !_showLabelsOnCovers;
+            setting.put(
+              SettingBoxKey.showSponsorBlockLabelsOnCovers,
+              _showLabelsOnCovers,
+            );
+            (context as Element).markNeedsBuild();
+          }
+
+          return ListTile(
+            dense: true,
+            onTap: update,
+            title: Text('在视频封面显示整段标签', style: titleStyle),
+            subtitle: Text(
+              '在投稿卡片左上角显示“整个视频”的空降助手分类标识',
+              style: subTitleStyle,
+            ),
+            trailing: Transform.scale(
+              alignment: Alignment.centerRight,
+              scale: 0.8,
+              child: Switch(
+                value: _showLabelsOnCovers,
+                onChanged: (val) => update(),
+              ),
+            ),
+          );
+        },
+      );
+
   Widget _blockUserInfo(
     ThemeData theme,
     TextStyle titleStyle,
@@ -494,6 +527,10 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
           SliverToBoxAdapter(child: _blockToastItem(titleStyle)),
           sliverDivider,
           SliverToBoxAdapter(child: _blockTrackItem(titleStyle, subTitleStyle)),
+          sliverDivider,
+          SliverToBoxAdapter(
+            child: _coverLabelItem(titleStyle, subTitleStyle),
+          ),
           sliverDivider,
           SliverToBoxAdapter(
             child: _blockUserInfo(theme, titleStyle, subTitleStyle),

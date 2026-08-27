@@ -2,6 +2,7 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/sponsor_block_label.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/video_progress_indicator.dart';
 import 'package:PiliPlus/common/widgets/select_mask.dart';
 import 'package:PiliPlus/common/widgets/stat/stat.dart';
@@ -99,6 +100,11 @@ class VideoCardHLater extends StatelessWidget {
                           height: maxHeight,
                           cacheWidth: videoItem.dimension?.cacheWidth,
                         ),
+                        if (videoItem.isPugv != true && videoItem.isPgc != true)
+                          SponsorBlockCoverBadge(
+                            bvid: videoItem.bvid,
+                            aid: videoItem.aid,
+                          ),
                         if (videoItem.isCharging == true)
                           const PBadge(
                             text: '充电专属',

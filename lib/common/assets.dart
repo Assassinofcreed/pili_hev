@@ -15,6 +15,11 @@ abstract final class Assets {
   static const ai = 'assets/images/ai.png';
   static const error = 'assets/images/error.svg';
 
+  static const sponsorBlockIcon =
+      'assets/images/sponsor_block/IconSponsorBlocker256px.png';
+  static const sponsorBlockPlayerStartIcon =
+      'assets/images/sponsor_block/PlayerStartIconSponsorBlocker.svg';
+
   static const livingChart = 'assets/images/live.gif';
   static const livingStatic = 'assets/images/live.png';
   static const livingRect = 'assets/images/live/live.gif';

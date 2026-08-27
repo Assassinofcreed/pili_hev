@@ -267,6 +267,7 @@ flutter:
       platforms: [linux, macos]
     - path: assets/images/live/
     - path: assets/images/paycoins/
+    - path: assets/images/sponsor_block/
     - path: assets/shaders/
     - assets/danmaku_merge/pinyin_dict.txt
     - assets/danmaku_merge/NOTICE.pakku

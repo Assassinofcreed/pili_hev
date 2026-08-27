@@ -4,6 +4,7 @@ import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/sponsor_block_label.dart';
 import 'package:PiliPlus/common/widgets/stat/stat.dart';
 import 'package:PiliPlus/models/common/badge_type.dart';
 import 'package:PiliPlus/models/common/stat_type.dart';
@@ -202,6 +203,10 @@ class _MediaListPanelState extends State<MediaListPanel>
                             src: item.cover,
                             width: 160,
                             height: 100,
+                          ),
+                          SponsorBlockCoverBadge(
+                            bvid: item.bvid,
+                            aid: item.aid,
                           ),
                           if (item.badge?.isNotEmpty == true)
                             PBadge(

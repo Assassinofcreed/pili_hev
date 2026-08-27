@@ -524,7 +524,7 @@ class VideoDetailController extends GetxController
       (!horizontalScreen && !isPortrait) || plPlayerController.isDesktopPip;
 
   @override
-  late final RxString videoLabel = ''.obs;
+  late final Rxn<SegmentType> videoLabel = Rxn<SegmentType>();
   @override
   int? get timeLength => data.timeLength;
   @override

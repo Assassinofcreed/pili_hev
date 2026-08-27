@@ -5,6 +5,7 @@ import 'package:PiliPlus/common/widgets/dialog/simple_dialog_option.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/segment_progress_bar.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/sponsor_block.dart';
+import 'package:PiliPlus/models/common/sponsor_block/action_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_model.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/skip_type.dart';
@@ -47,7 +48,7 @@ mixin BlockMixin on GetxController {
   late final listKey = GlobalKey<AnimatedListState>();
   late final List<Object> listData = [];
 
-  RxString? get videoLabel => null;
+  Rxn<SegmentType>? get videoLabel => null;
   Player? get player;
   bool get autoPlay;
   int? get timeLength;
@@ -134,9 +135,12 @@ mixin BlockMixin on GetxController {
                     item,
                     isBlock ? blockConfig : null,
                   );
-                  if (segmentModel.segment == const (0, 0)) {
-                    videoLabel?.value +=
-                        '${videoLabel!.value.isNotEmpty ? '/' : ''}${segmentModel.segmentType.title}';
+                  final isFullVideo =
+                      item.actionType == ActionType.full.name ||
+                      (item.actionType == null &&
+                          segmentModel.segment == const (0, 0));
+                  if (isFullVideo && videoLabel?.value == null) {
+                    videoLabel?.value = segmentModel.segmentType;
                   }
 
                   if (_blockListener == null && autoPlay && player != null) {
@@ -473,7 +477,7 @@ mixin BlockMixin on GetxController {
   void resetBlock() {
     cancelBlockListener();
     _lastBlockPos = null;
-    videoLabel?.value = '';
+    videoLabel?.value = null;
     _segmentList.clear();
     segmentProgressList.clear();
   }

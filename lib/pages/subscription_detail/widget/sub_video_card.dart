@@ -2,6 +2,7 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/sponsor_block_label.dart';
 import 'package:PiliPlus/common/widgets/stat/stat.dart';
 import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/models/common/badge_type.dart';
@@ -71,6 +72,7 @@ class SubVideoCardH extends StatelessWidget {
                           width: maxWidth,
                           height: maxHeight,
                         ),
+                        SponsorBlockCoverBadge(bvid: videoItem.bvid),
                         PBadge(
                           text: DurationUtils.formatDuration(
                             videoItem.duration,

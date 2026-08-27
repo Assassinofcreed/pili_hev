@@ -1,6 +1,7 @@
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/sponsor_block_label.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/video_progress_indicator.dart';
 import 'package:PiliPlus/common/widgets/select_mask.dart';
 import 'package:PiliPlus/http/search.dart';
@@ -139,6 +140,13 @@ class HistoryItem extends StatelessWidget {
                               width: maxWidth,
                               height: maxHeight,
                             ),
+                            if (business != 'pgc' &&
+                                business != 'live' &&
+                                business != 'cheese')
+                              SponsorBlockCoverBadge(
+                                bvid: bvid,
+                                aid: aid,
+                              ),
                             if (hasDuration)
                               PBadge(
                                 text: item.progress == -1

@@ -6,6 +6,7 @@ import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/sponsor_block_label.dart';
 import 'package:PiliPlus/common/widgets/keep_alive_wrapper.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart'
     show tabBarScrollPhysics;
@@ -478,6 +479,13 @@ class _EpisodePanelState extends State<EpisodePanel>
                           height: 100,
                           cacheWidth: cacheWidth,
                         ),
+                        if (widget.type != EpisodeType.pgc)
+                          SponsorBlockCoverBadge(
+                            bvid: bvid ?? widget.bvid,
+                            aid: episode is ugc.EpisodeItem
+                                ? episode.aid
+                                : widget.aid,
+                          ),
                         if (duration != null && duration > 0)
                           PBadge(
                             text: DurationUtils.formatDuration(duration),

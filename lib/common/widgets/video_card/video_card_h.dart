@@ -2,6 +2,7 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/sponsor_block_label.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/video_progress_indicator.dart';
 import 'package:PiliPlus/common/widgets/stat/stat.dart';
 import 'package:PiliPlus/common/widgets/video_popup_menu.dart';
@@ -71,6 +72,13 @@ class VideoCardH extends StatelessWidget {
                               width: maxWidth,
                               height: maxHeight,
                             ),
+                            if (videoItem.isLive != true &&
+                                videoItem.isPugv != true &&
+                                videoItem.redirectUrl?.isNotEmpty != true)
+                              SponsorBlockCoverBadge(
+                                bvid: videoItem.bvid,
+                                aid: videoItem.aid,
+                              ),
                             if (videoItem.badge case final badge?)
                               PBadge(
                                 text: badge,
