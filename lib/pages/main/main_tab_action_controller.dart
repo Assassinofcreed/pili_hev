@@ -6,10 +6,9 @@ import 'package:get/get.dart';
 
 enum MainTabAction { refresh, scrollToTop }
 
-typedef MainTabActionHandler =
-    Future<void> Function(
-      Set<MainTabAction> actions,
-    );
+typedef MainTabActionHandler = Future<void> Function(
+  Set<MainTabAction> actions,
+);
 
 class MainTabActionController extends GetxController {
   final Map<NavigationBarType, _MainTabActionRegistration> _registrations = {};

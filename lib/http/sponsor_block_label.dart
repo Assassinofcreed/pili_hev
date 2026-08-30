@@ -319,17 +319,15 @@ class SponsorBlockLabelService {
   }
 }
 
-typedef SponsorBlockLabelBlockFetcher =
-    Future<SponsorBlockLabelFetch> Function(
-      String server,
-      String prefix,
-    );
+typedef SponsorBlockLabelBlockFetcher = Future<SponsorBlockLabelFetch> Function(
+  String server,
+  String prefix,
+);
 
-typedef SponsorBlockLabelVideoFetcher =
-    Future<SponsorBlockLabelFetch> Function(
-      String server,
-      String bvid,
-    );
+typedef SponsorBlockLabelVideoFetcher = Future<SponsorBlockLabelFetch> Function(
+  String server,
+  String bvid,
+);
 
 class SponsorBlockLabelFetch {
   const SponsorBlockLabelFetch({required this.success, required this.labels});

@@ -2,6 +2,47 @@
 
 本文件记录基于原始仓库 `bggRGjQaUbCoE/PiliPlus` 的私有本地定制。不得向任何远程仓库推送。
 
+## 2026-08-30 - PiliPlus 2.1.2 / Flutter 3.47.2 最新上游迁移
+
+- 上游基线：`44680b8a486a0518f366a2c9bff6242506cf8783`（`upstream/main`，`2.1.2+1`）。迁移前本地头 `3bbe37d7322d8b8abc48a3a9261702768b5d9b99` 已保存在 `backup/local-piliplus-before-20260830-sync`；迁移工作在 `codex/piliplus-upstream-sync-20260830` 上从最新上游重新建立。
+- 2.1.1 基线后的 13 个本地提交按原顺序全部重放，保留文件选择器兼容、预测返回与设置迁移、高级弹幕合并、可配置导航、封面操作与无缝视频路由、横屏播放转场、主标签标题对齐及 SponsorBlock 缩略图标记。
+- 冲突按最新上游结构逐项迁移：动态页刷新保留新上游的空控制器安全回退，主导航保留上游 Command+R 入口与本地默认页校验，图片保存同时保留桌面复制 URL 与本地长按操作，视频页同时保留最新版 `media_kit_video` 和 Material UI 接口。
+- Android 文档 Provider authority 改为 `${applicationId}.MTDataFilesProvider`，避免生产、`.dev` 与 `.debug` 变体共存时使用同一个固定 authority；本次生产 APK 已验证展开为 `com.example.piliplus.MTDataFilesProvider`。
+- `canvas_danmaku` 跟进上游锁定的 `275046d8647a6ec7961fd7fc0dfc7376cb415087` 字体族传递修复，同时保留逐条 `fontSize`、`countPosition` 和合并数量标记渲染扩展。GetX 仍基于上游锁定的 `12c9d4d1517186390e92f86063369f4a26d01fdb`；根项目继续将两者指向可追踪的 `third_party/` 源码。
+- 工具链使用独立的 `D:\SDK\flutter-3.47.2`（Flutter 3.47.2、Dart 3.13.2）与 `D:\SDK\p47cache`。24 个 Flutter Android 补丁和 9 个 Material UI Android 补丁均先检查再逐项应用；旧 `D:\SDK\flutter-3.47.1` 及其现有补丁未被改动。
+
+### Validation
+
+- `flutter pub get` 成功且 `pubspec.lock` 内容未变化；本次迁移涉及的 Dart 文件 formatter 复检通过；工作树 `git diff --check` 通过。
+- `flutter analyze --no-pub --no-fatal-infos` 通过：0 error、0 warning，保留 42 条上游/依赖 info。
+- `seamless_video_transition_test.dart` 与 `sponsor_block_label_test.dart` 共 9 个回归用例全部通过。
+- Android ARM64 Release/AOT 构建使用 Flutter 3.47.2、JDK 21 和 `--split-per-abi --no-pub --android-project-arg kotlin.incremental=false`，817.4 秒成功。APK 为 `com.example.piliplus`、`2.1.2(1)`、仅含 `arm64-v8a`，并通过 Android build-tools 37.0.0 APK Signature Scheme v2 校验；当前项目 Release 配置使用 Android Debug 证书（证书 SHA-256 `5130F087BACCC61838D5EFA4C8CC302DA1D71DC6FBC56514854044810C510815`）。
+- `app-arm64-v8a-release.apk`：24,344,885 字节，SHA-256 `79493282FABC9865ED4D1427189F7BF752A4F9673CF55EBAE3F70E3DCC604ADD`。
+- 构建时没有 ADB 设备在线，因此本轮未安装 APK；导航、弹幕、播放器转场和 SponsorBlock 标记仍需真机视觉验收。本次没有推送、发布或创建 PR。
+
+## 2026-08-23 - PiliPlus 2.1.1 / Flutter 3.47.1 最新上游迁移
+
+- 上游基线：`edd60d635035f556eefaeb6fa61819e6dab6fb4b`（`upstream/main`，`2.1.1+1`）。迁移前本地头 `c205a2892` 已保存在 `backup/local-piliplus-before-20260823-sync`，迁移工作在 `codex/piliplus-upstream-sync-20260823` 上从最新上游重新建立，没有把旧聚合历史直接合并进来。
+- 本地功能按原有小提交顺序重新迁移：预测返回与设置导入导出、高级弹幕合并、可配置主导航、封面长按、无缝视频路由、横屏/全屏转场与隐藏路由 Overlay 清理均保留。旧验证文档提交未重放，本节以本次真实验收结果替代。
+- 直接采用最新上游播放器修复：多段 EDL 已移除 `!no_clip`；PBP 接口同时兼容 `modules[0].params.data` 与旧响应。迁移前的 `c205a2892` 与上游 PBP 修复目标内容一致，因此没有重复应用。
+- 工具链：使用独立的 `D:\SDK\flutter-3.47.1`（Flutter 3.47.1、Dart 3.13.1）和 `D:\SDK\p47cache`；旧 Flutter SDK 未被覆盖。Flutter SDK common/Android 补丁与 `material_ui` Android 补丁先在临时副本逐项 `git apply --check`，再应用到专用环境；没有直接运行会修改全局 Git 配置和共享 Pub cache 的 `lib/scripts/patch.ps1`。
+
+### Vendored dependency baselines
+
+- GetX 4.7.2 从旧基线 `388fcb22ef24ac0a693949148d29fa6b4922159f` 更新到 PiliPlus 锁定的 `12c9d4d1517186390e92f86063369f4a26d01fdb`。同步 Material/Cupertino UI 类型、新版路由实现和 `Transition.sharedAxis`，同时保留本地 `Transition.native` 向当前 `PageTransitionsTheme` 委托的预测返回桥接。
+- `canvas_danmaku` 0.2.6 从 `697d4516df2fc3ba7417c7ce9aba079d34ba13e5` 更新到 `e536328be8cf7e7683690d8848261767d77e559a`。同步 Material UI 导入并加入 `_notifier.dispose()` 生命周期修复，同时保留逐条 `fontSize`、`countPosition` 和合并数量标记渲染扩展。
+- 根项目继续只把 GetX 与 `canvas_danmaku` 指向 `third_party/` 的可追踪本地源码；`flutter pub get` 成功，`pubspec.lock` 内容未变化。
+
+### Validation
+
+- Dart formatter 复检为 0 个需格式化文件；`git diff --check` 通过。`flutter analyze --no-pub --no-fatal-infos` 通过：0 error、0 warning，保留 42 条上游/依赖 info。
+- 本地保留的 `test/common/widgets/seamless_video_transition_test.dart` 三个 Widget 回归用例全部通过，覆盖 KeepAlive 重复封面、直接点击来源选择和 Offstage 来源拒绝。
+- Android Dev Release/AOT 构建使用 `--split-per-abi --no-pub --android-project-arg dev=1 --android-project-arg kotlin.incremental=false`，825.4 秒成功。三个 APK 均通过 Android build-tools 37.0.0 `apksigner verify` 的 v2 签名校验，包名为 `com.example.piliplus.dev`，使用 Android Debug 证书，仅用于构建验收：
+  - `app-arm64-v8a-release.apk`：24,295,335 字节，SHA-256 `6625C057A596A7B3CA4300FACA16D5C3A494B54D64B4116B6D51B5649228681F`
+  - `app-armeabi-v7a-release.apk`：24,190,841 字节，SHA-256 `8116E4D2C40F1317508FA69179342558024725A85B139414E0B98F1AC7263FE9`
+  - `app-x86_64-release.apk`：25,207,922 字节，SHA-256 `0D254232F477A0A084A678AC1DC1204A1CD56B89C88BCE24E5BB98755F542590`
+- 本次没有推送、发布或安装 APK。Material UI、共享轴/预测返回、六入口导航、高级弹幕和横屏/全屏连续性仍需真机视觉验收。
+
 ## 2026-08-15 - PiliPlus 3.47 clean upstream migration baseline
 
 - Upstream baseline: `71ed689a259cd0e2ff5b482873b63230978fcd71` (`upstream/main`). The previous local head `f91b9e07072fa983a1cae114ad9f2ce8ad48948a` remains preserved by `backup/local-piliplus-before-20260815-sync`.
