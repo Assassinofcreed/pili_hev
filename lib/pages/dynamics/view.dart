@@ -1,4 +1,5 @@
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show tabBarView;
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/dynamic/up_panel_position.dart';
 import 'package:PiliPlus/models/dynamics/up.dart';
@@ -141,36 +142,39 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
       resizeToAvoidBottomInset: false,
       backgroundColor: Colors.transparent,
       appBar: PreferredSize(
-        preferredSize: const .fromHeight(50),
-        child: Row(
-          children: [
-            ?leading,
-            Expanded(
-              child: TabBar(
-                dividerHeight: 0,
-                isScrollable: true,
-                tabAlignment: .start,
-                dividerColor: Colors.transparent,
-                labelColor: colorScheme.primary,
-                indicatorColor: colorScheme.primary,
-                controller: _dynamicsController.tabController,
-                unselectedLabelColor: colorScheme.onSurface,
-                labelStyle:
-                    TabBarTheme.of(context).labelStyle
-                        ?.copyWith(fontSize: 13) ??
-                    const TextStyle(fontSize: 13),
-                tabs: _dynamicsController.tabs
-                    .map((e) => Tab(text: e.label))
-                    .toList(),
-                onTap: (index) {
-                  if (!_dynamicsController.tabController.indexIsChanging) {
-                    _dynamicsController.animateToTop();
-                  }
-                },
+        preferredSize: Size.fromHeight(PiliGlass.enabled ? 58 : 50),
+        child: PiliGlassHeader(
+          margin: const EdgeInsets.fromLTRB(10, 5, 10, 3),
+          child: Row(
+            children: [
+              ?leading,
+              Expanded(
+                child: TabBar(
+                  dividerHeight: 0,
+                  isScrollable: true,
+                  tabAlignment: .start,
+                  dividerColor: Colors.transparent,
+                  labelColor: colorScheme.primary,
+                  indicatorColor: colorScheme.primary,
+                  controller: _dynamicsController.tabController,
+                  unselectedLabelColor: colorScheme.onSurface,
+                  labelStyle:
+                      TabBarTheme.of(context).labelStyle
+                          ?.copyWith(fontSize: 13) ??
+                      const TextStyle(fontSize: 13),
+                  tabs: _dynamicsController.tabs
+                      .map((e) => Tab(text: e.label))
+                      .toList(),
+                  onTap: (index) {
+                    if (!_dynamicsController.tabController.indexIsChanging) {
+                      _dynamicsController.animateToTop();
+                    }
+                  },
+                ),
               ),
-            ),
-            ?actions,
-          ],
+              ?actions,
+            ],
+          ),
         ),
       ),
       drawer: drawer,

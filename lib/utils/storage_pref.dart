@@ -3,8 +3,10 @@ import 'dart:io';
 import 'package:PiliPlus/common/widgets/gesture/horizontal_drag_gesture_recognizer.dart'
     show deviceTouchSlop;
 import 'package:PiliPlus/common/widgets/pair.dart';
+import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/models/common/bar_hide_type.dart';
+import 'package:PiliPlus/models/common/app_visual_style.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamic_badge_mode.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamics_type.dart';
 import 'package:PiliPlus/models/common/dynamic/up_panel_position.dart';
@@ -102,6 +104,16 @@ abstract final class Pref {
     1 => ThemeMode.dark,
     _ => ThemeMode.system,
   };
+
+  static AppVisualStyle get appVisualStyle {
+    return AppVisualStyle.fromStorage(
+      _setting.get(SettingBoxKey.appVisualStyle),
+      liquidEdition: BuildConfig.liquidEdition,
+    );
+  }
+
+  static bool get useLiquidGlass =>
+      BuildConfig.liquidEdition && appVisualStyle == AppVisualStyle.liquidGlass;
 
   static List<double> get springDescription => List<double>.from(
     _setting.get(SettingBoxKey.springDescription) ??

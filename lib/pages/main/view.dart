@@ -6,6 +6,7 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/floating_navigation_bar.dart';
 import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/main_layout.dart';
 import 'package:PiliPlus/common/widgets/route_aware_mixin.dart';
 import 'package:PiliPlus/models/common/nav_bar_config.dart';
@@ -58,6 +59,9 @@ class _MainAppState extends PopScopeState<MainApp>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => PiliGlassSupport.ensureReadyAndWarn(context),
+    );
     addObserverMobile(this);
     if (Platform.isMacOS) {
       HardwareKeyboard.instance.addHandler(_handleKeyEvent);
@@ -326,7 +330,25 @@ class _MainAppState extends PopScopeState<MainApp>
   Widget? get _bottomNav {
     Widget? bottomNav;
     if (_mainController.navigationBars.length > 1) {
-      if (_mainController.floatingNavBar) {
+      if (PiliGlass.enabled) {
+        bottomNav = Obx(
+          () => PiliGlassBottomNavigation(
+            selectedIndex: _mainController.selectedIndex.value,
+            onChanged: _mainController.setIndex,
+            items: _mainController.navigationBars
+                .map(
+                  (type) => PiliGlassNavigationItem(
+                    label: type.label,
+                    iconBuilder: (selected) => _buildIcon(
+                      type: type,
+                      selected: selected,
+                    ),
+                  ),
+                )
+                .toList(),
+          ),
+        );
+      } else if (_mainController.floatingNavBar) {
         bottomNav = Obx(
           () => FloatingNavigationBar(
             onDestinationSelected: _mainController.setIndex,
@@ -384,21 +406,41 @@ class _MainAppState extends PopScopeState<MainApp>
       if (_mainController.hideBottomBar) {
         if (_mainController.barOffset case final barOffset?) {
           return Obx(
-            () => FractionalTranslation(
-              translation: Offset(
-                0.0,
-                barOffset.value / Style.topBarHeight,
-              ),
-              child: bottomNav,
-            ),
+            () => PiliGlass.enabled
+                ? Transform.translate(
+                    offset: Offset(
+                      0,
+                      barOffset.value /
+                          Style.topBarHeight *
+                          PiliGlass.navigationClearance(context),
+                    ),
+                    child: bottomNav,
+                  )
+                : FractionalTranslation(
+                    translation: Offset(
+                      0.0,
+                      barOffset.value / Style.topBarHeight,
+                    ),
+                    child: bottomNav,
+                  ),
           );
         }
         if (_mainController.showBottomBar case final showBottomBar?) {
           return Obx(
             () => AnimatedSlide(
               curve: Curves.easeInOutCubicEmphasized,
-              duration: const Duration(milliseconds: 500),
-              offset: Offset(0, showBottomBar.value ? 0 : 1),
+              duration: Duration(
+                milliseconds: PiliGlass.enabled ? 260 : 500,
+              ),
+              offset: Offset(
+                0,
+                showBottomBar.value
+                    ? 0
+                    : PiliGlass.enabled
+                    ? PiliGlass.navigationClearance(context) /
+                          MediaQuery.sizeOf(context).height
+                    : 1,
+              ),
               child: bottomNav,
             ),
           );
@@ -409,7 +451,9 @@ class _MainAppState extends PopScopeState<MainApp>
     return bottomNav;
   }
 
-  Widget _sideBar() {
+  Widget _sideBar() => PiliGlassRail(child: _sideBarContent());
+
+  Widget _sideBarContent() {
     if (_mainController.navigationBars.isNotEmpty) {
       if (_mainController.horizontalScreen ||
           (context.isTablet && _mainController.optTabletNav)) {
@@ -485,6 +529,7 @@ class _MainAppState extends PopScopeState<MainApp>
 
   @override
   Widget build(BuildContext context) {
+    final useLiquidGlass = PiliGlass.enabled;
     Widget child;
     if (_mainController.mainTabBarView) {
       child = TabBarView(
@@ -519,23 +564,52 @@ class _MainAppState extends PopScopeState<MainApp>
         right: _padding.right,
       );
     } else {
-      sideBar = DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(
-            right: BorderSide(
-              color: _colorScheme.outline.withValues(alpha: 0.06),
-            ),
-          ),
-        ),
-        child: _sideBar(),
-      );
+      final sideBarContent = _sideBar();
+      sideBar = useLiquidGlass
+          ? sideBarContent
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(
+                  right: BorderSide(
+                    color: _colorScheme.outline.withValues(alpha: 0.06),
+                  ),
+                ),
+              ),
+              child: sideBarContent,
+            );
       padding = .only(top: _padding.top, right: _padding.right);
     }
+
+    final chromeInsets = useLiquidGlass
+        ? _mainController.useBottomNav
+              ? EdgeInsets.only(
+                  bottom: PiliGlass.navigationClearance(context),
+                )
+              : EdgeInsets.only(
+                  left:
+                      (_mainController.horizontalScreen ||
+                              (context.isTablet && _mainController.optTabletNav)
+                          ? _tabletNavigationDrawerWidth
+                          : _navigationRailWidth) +
+                      _padding.left +
+                      PiliGlass.railGap,
+                )
+        : EdgeInsets.zero;
+    child = MainChromeInsets(
+      insets: chromeInsets,
+      child: chromeInsets.left > 0
+          ? Padding(
+              padding: EdgeInsets.only(left: chromeInsets.left),
+              child: child,
+            )
+          : child,
+    );
 
     child = Material(
       child: MainLayout(
         sideBar: sideBar,
         bottomNav: bottomNav,
+        overlaySideBar: useLiquidGlass && sideBar != null,
         body: Padding(padding: padding, child: child),
       ),
     );

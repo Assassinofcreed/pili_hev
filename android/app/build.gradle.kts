@@ -1,6 +1,22 @@
 import com.android.build.gradle.internal.api.ApkVariantOutputImpl
 import org.jetbrains.kotlin.konan.properties.Properties
 
+val isDevBuild = project.hasProperty("dev")
+val liquidArgument = project.findProperty("liquid")?.toString()
+if (liquidArgument != null && liquidArgument != "1") {
+    throw GradleException("The liquid project property only accepts liquid=1.")
+}
+val isLiquidBuild = liquidArgument == "1"
+
+if (isDevBuild && isLiquidBuild) {
+    throw GradleException("The dev and liquid build identities are mutually exclusive.")
+}
+if (isLiquidBuild && gradle.startParameter.taskNames.any {
+        it.contains("debug", ignoreCase = true) || it.contains("profile", ignoreCase = true)
+    }) {
+    throw GradleException("The PiliPlus Liquid identity is supported for release builds only.")
+}
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -33,6 +49,26 @@ android {
         targetSdk = 37
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["enableImpeller"] = isLiquidBuild.toString()
+        manifestPlaceholders["enableDeepLinks"] = (!isLiquidBuild).toString()
+        resValue(
+            type = "string",
+            name = "shortcut_action",
+            value = if (isLiquidBuild) {
+                "com.example.piliplus.liquid.SHORTCUT"
+            } else {
+                "com.example.piliplus.SHORTCUT"
+            },
+        )
+        resValue(
+            type = "string",
+            name = "shortcut_target_package",
+            value = if (isLiquidBuild) {
+                "com.example.piliplus.liquid"
+            } else {
+                "com.example.piliplus"
+            },
+        )
     }
 
     packagingOptions.jniLibs.useLegacyPackaging = true
@@ -55,9 +91,7 @@ android {
     }
 
     buildFeatures {
-        if (project.hasProperty("dev")) {
-            resValues = true
-        }
+        resValues = true
     }
 
     buildTypes {
@@ -65,7 +99,14 @@ android {
             signingConfig = config ?: signingConfigs["debug"]
         }
         release {
-            if (project.hasProperty("dev")) {
+            if (isLiquidBuild) {
+                applicationIdSuffix = ".liquid"
+                resValue(
+                    type = "string",
+                    name = "app_name",
+                    value = "PiliPlus Liquid",
+                )
+            } else if (isDevBuild) {
                 applicationIdSuffix = ".dev"
                 resValue(
                     type = "string",

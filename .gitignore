@@ -150,3 +150,10 @@ pili_release.json
 dist
 
 test*
+!/test/
+/test/*
+!/test/common/
+/test/common/*
+!/test/common/widgets/
+/test/common/widgets/*
+!/test/common/widgets/pili_glass_test.dart

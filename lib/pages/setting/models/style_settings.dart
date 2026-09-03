@@ -2,14 +2,17 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:PiliPlus/common/widgets/color_palette.dart';
+import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/widgets/custom_toast.dart';
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/scale_app.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart'
     show kSpringDescription;
 import 'package:PiliPlus/common/widgets/stateful_builder.dart';
 import 'package:PiliPlus/models/common/bar_hide_type.dart';
+import 'package:PiliPlus/models/common/app_visual_style.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamic_badge_mode.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamics_type.dart';
 import 'package:PiliPlus/models/common/dynamic/up_panel_position.dart';
@@ -65,6 +68,29 @@ List<SettingsModel> get styleSettings => [
     ),
   ],
   if (Platform.isLinux) _useSSDModel(),
+  if (BuildConfig.liquidEdition)
+    PopupModel(
+      title: '界面风格',
+      leading: const Icon(Icons.blur_on_rounded),
+      value: () => Pref.appVisualStyle,
+      items: AppVisualStyle.values,
+      onSelected: (value, setState) async {
+        if (value == AppVisualStyle.liquidGlass) {
+          final context = Get.context;
+          if (context == null ||
+              !await PiliGlassSupport.confirmEnable(context)) {
+            setState();
+            return;
+          }
+        }
+        await GStorage.setting.put(
+          SettingBoxKey.appVisualStyle,
+          value.storageValue,
+        );
+        Get.updateMyAppTheme();
+        setState();
+      },
+    ),
   SwitchModel(
     title: '横屏适配',
     subtitle: '启用横屏布局与逻辑，平板、折叠屏等可开启；建议全屏方向设为【不改变当前方向】',
@@ -128,20 +154,25 @@ List<SettingsModel> get styleSettings => [
     defaultVal: true,
     needReboot: true,
   ),
-  const SwitchModel(
+  SwitchModel(
     title: 'MD3样式底栏',
-    subtitle: 'Material You设计规范底栏，关闭可变窄',
-    leading: Icon(Icons.design_services_outlined),
+    subtitle: BuildConfig.liquidEdition
+        ? '仅当前风格生效；液态玻璃使用统一浮动底栏'
+        : 'Material You设计规范底栏，关闭可变窄',
+    leading: const Icon(Icons.design_services_outlined),
     setKey: SettingBoxKey.enableMYBar,
     defaultVal: true,
     needReboot: true,
+    enabled: () => !Pref.useLiquidGlass,
   ),
-  const SwitchModel(
+  SwitchModel(
     title: '悬浮底栏',
-    leading: Icon(MdiIcons.soundbar),
+    subtitle: BuildConfig.liquidEdition ? '仅当前风格生效；原有选择会被保留' : null,
+    leading: const Icon(MdiIcons.soundbar),
     setKey: SettingBoxKey.floatingNavBar,
     defaultVal: false,
     needReboot: true,
+    enabled: () => !Pref.useLiquidGlass,
   ),
   NormalModel(
     leading: const Icon(Icons.calendar_view_week_outlined),

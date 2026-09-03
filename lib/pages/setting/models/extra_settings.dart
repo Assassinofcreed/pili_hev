@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 import 'dart:math' show max;
 
 import 'package:PiliPlus/common/widgets/custom_icon.dart';
+import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/widgets/dialog/simple_dialog_option.dart';
 import 'package:PiliPlus/common/widgets/emote_tooltip.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart'
@@ -655,18 +656,19 @@ List<SettingsModel> get extraSettings => [
     leading: const Icon(Icons.delete_outlined),
     onTap: _showCacheDialog,
   ),
-  SwitchModel(
-    title: '检查更新',
-    subtitle: '每次启动时检查是否需要更新',
-    leading: const Icon(Icons.system_update_alt),
-    setKey: SettingBoxKey.autoUpdate,
-    defaultVal: true,
-    onChanged: (val) {
-      if (val) {
-        Update.checkUpdate(false);
-      }
-    },
-  ),
+  if (!BuildConfig.liquidEdition)
+    SwitchModel(
+      title: '检查更新',
+      subtitle: '每次启动时检查是否需要更新',
+      leading: const Icon(Icons.system_update_alt),
+      setKey: SettingBoxKey.autoUpdate,
+      defaultVal: true,
+      onChanged: (val) {
+        if (val) {
+          Update.checkUpdate(false);
+        }
+      },
+    ),
 ];
 
 Future<void> audioNormalization(

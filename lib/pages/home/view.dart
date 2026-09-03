@@ -1,6 +1,7 @@
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/custom_height_widget.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show tabBarView;
 import 'package:PiliPlus/pages/common/common_page.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
@@ -41,31 +42,52 @@ class _HomePageState extends CommonPageState<HomePage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final liquidPortrait =
+        PiliGlass.enabled &&
+        !_mainController.useSideBar &&
+        MediaQuery.sizeOf(context).isPortrait;
     Widget tabBar;
     if (_homeController.tabs.length > 1) {
-      tabBar = Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: SizedBox(
-          height: 42,
-          width: double.infinity,
-          child: TabBar(
-            controller: _homeController.tabController,
-            tabs: _homeController.tabs.map((e) => Tab(text: e.label)).toList(),
-            isScrollable: true,
-            dividerColor: Colors.transparent,
-            dividerHeight: 0,
-            splashBorderRadius: Style.mdRadius,
-            tabAlignment: TabAlignment.center,
-            onTap: (_) {
-              feedBack();
-              if (!_homeController.tabController.indexIsChanging) {
-                _homeController.animateToTop();
-              }
-            },
-          ),
+      final tabs = SizedBox(
+        height: 42,
+        width: double.infinity,
+        child: TabBar(
+          controller: _homeController.tabController,
+          tabs: _homeController.tabs.map((e) => Tab(text: e.label)).toList(),
+          isScrollable: true,
+          dividerColor: Colors.transparent,
+          dividerHeight: 0,
+          splashBorderRadius: Style.mdRadius,
+          tabAlignment: TabAlignment.center,
+          indicator: liquidPortrait
+              ? ShapeDecoration(
+                  color: _colorScheme.primary.withValues(alpha: 0.14),
+                  shape: const StadiumBorder(),
+                )
+              : null,
+          indicatorSize: liquidPortrait ? TabBarIndicatorSize.tab : null,
+          indicatorPadding: liquidPortrait
+              ? const EdgeInsets.symmetric(horizontal: 2, vertical: 5)
+              : EdgeInsets.zero,
+          onTap: (_) {
+            feedBack();
+            if (!_homeController.tabController.indexIsChanging) {
+              _homeController.animateToTop();
+            }
+          },
         ),
       );
-      if (_homeController.hideTopBar &&
+      tabBar = Padding(
+        padding: EdgeInsets.fromLTRB(
+          liquidPortrait ? 8 : 0,
+          liquidPortrait ? 0 : 4,
+          liquidPortrait ? 8 : 0,
+          liquidPortrait ? 6 : 0,
+        ),
+        child: tabs,
+      );
+      if (!liquidPortrait &&
+          _homeController.hideTopBar &&
           _mainController.barHideType == .instant) {
         tabBar = Material(
           color: _colorScheme.surface,
@@ -75,21 +97,121 @@ class _HomePageState extends CommonPageState<HomePage>
     } else {
       tabBar = const SizedBox(height: 6);
     }
+
+    final pages = onBuild(
+      tabBarView(
+        controller: _homeController.tabController,
+        children: _homeController.tabs.map((e) => e.page).toList(),
+      ),
+    );
+
+    if (liquidPortrait) {
+      final parentInsets = MainChromeInsets.of(context);
+      final topInset =
+          Style.topBarHeight + (_homeController.tabs.length > 1 ? 50 : 6) + 8;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          MainChromeInsets(
+            insets: parentInsets.copyWith(top: topInset),
+            child: pages,
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: PiliGlassHeader(
+              margin: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+              radius: 30,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _liquidAppBar(),
+                  tabBar,
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
     return Column(
       children: [
         if (!_mainController.useSideBar &&
             MediaQuery.sizeOf(context).isPortrait)
           customAppBar(),
         tabBar,
-        Expanded(
-          child: onBuild(
-            tabBarView(
-              controller: _homeController.tabController,
-              children: _homeController.tabs.map((e) => e.page).toList(),
+        Expanded(child: pages),
+      ],
+    );
+  }
+
+  Widget _liquidAppBar() {
+    const padding = EdgeInsets.fromLTRB(8, 4, 8, 0);
+    final child = Row(
+      children: [
+        searchBar(useGlass: false),
+        Obx(
+          () => _mainController.accountService.isLogin.value
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(width: 4),
+                    SizedBox.square(
+                      dimension: 44,
+                      child: Center(child: msgBadge(_mainController)),
+                    ),
+                  ],
+                )
+              : const SizedBox.shrink(),
+        ),
+        const SizedBox(width: 4),
+        SizedBox.square(
+          dimension: 44,
+          child: Center(
+            child: userAvatar(
+              colorScheme: _colorScheme,
+              mainController: _mainController,
+              unifiedGlass: true,
             ),
           ),
         ),
       ],
+    );
+    if (_homeController.hideTopBar) {
+      if (_mainController.barOffset case final barOffset?) {
+        return Obx(
+          () {
+            final offset = barOffset.value;
+            return CustomHeightWidget(
+              offset: Offset(0, -offset),
+              height: Style.topBarHeight - offset,
+              child: Padding(padding: padding, child: child),
+            );
+          },
+        );
+      }
+      if (_homeController.showTopBar case final showTopBar?) {
+        return Obx(() {
+          final visible = showTopBar.value;
+          return AnimatedOpacity(
+            opacity: visible ? 1 : 0,
+            duration: const Duration(milliseconds: 200),
+            child: AnimatedContainer(
+              curve: Curves.easeInOutCubicEmphasized,
+              duration: const Duration(milliseconds: 260),
+              height: visible ? Style.topBarHeight : 0,
+              padding: padding,
+              child: child,
+            ),
+          );
+        });
+      }
+    }
+    return SizedBox(
+      height: Style.topBarHeight,
+      child: Padding(padding: padding, child: child),
     );
   }
 
@@ -144,49 +266,66 @@ class _HomePageState extends CommonPageState<HomePage>
     );
   }
 
-  Widget searchBar() {
+  Widget searchBar({bool useGlass = true}) {
     const borderRadius = BorderRadius.all(Radius.circular(25));
+    final currentChild = Material(
+      borderRadius: borderRadius,
+      color: _colorScheme.onSecondaryContainer.withValues(alpha: 0.05),
+      child: _searchInk(borderRadius),
+    );
+    final glassChild = Material(
+      type: MaterialType.transparency,
+      child: _searchInk(borderRadius),
+    );
     return Expanded(
       child: SizedBox(
         height: 44,
-        child: Material(
-          borderRadius: borderRadius,
-          color: _colorScheme.onSecondaryContainer.withValues(alpha: 0.05),
-          child: InkWell(
-            borderRadius: borderRadius,
-            splashColor: _colorScheme.primaryContainer.withValues(
-              alpha: 0.3,
-            ),
-            onTap: () => Get.toNamed(
-              '/search',
-              parameters: _homeController.enableSearchWord
-                  ? {'hintText': _homeController.defaultSearch.value}
-                  : null,
-            ),
-            child: Row(
-              children: [
-                const SizedBox(width: 14),
-                Icon(
-                  Icons.search_outlined,
-                  color: _colorScheme.onSecondaryContainer,
-                  semanticLabel: '搜索',
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Obx(
-                    () => Text(
-                      _homeController.defaultSearch.value,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: _colorScheme.outline),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 5),
-              ],
+        child: useGlass
+            ? PiliGlassSurface(
+                radius: 22,
+                currentChild: currentChild,
+                child: glassChild,
+              )
+            : Material(
+                color: _colorScheme.onSurface.withValues(alpha: 0.035),
+                borderRadius: borderRadius,
+                child: _searchInk(borderRadius),
+              ),
+      ),
+    );
+  }
+
+  Widget _searchInk(BorderRadius borderRadius) {
+    return InkWell(
+      borderRadius: borderRadius,
+      splashColor: _colorScheme.primaryContainer.withValues(alpha: 0.3),
+      onTap: () => Get.toNamed(
+        '/search',
+        parameters: _homeController.enableSearchWord
+            ? {'hintText': _homeController.defaultSearch.value}
+            : null,
+      ),
+      child: Row(
+        children: [
+          const SizedBox(width: 14),
+          Icon(
+            Icons.search_outlined,
+            color: _colorScheme.onSecondaryContainer,
+            semanticLabel: '搜索',
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Obx(
+              () => Text(
+                _homeController.defaultSearch.value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: _colorScheme.outline),
+              ),
             ),
           ),
-        ),
+          const SizedBox(width: 5),
+        ],
       ),
     );
   }
@@ -195,13 +334,14 @@ class _HomePageState extends CommonPageState<HomePage>
 Widget userAvatar({
   required ColorScheme colorScheme,
   required MainController mainController,
+  bool unifiedGlass = false,
 }) {
   return Semantics(
     label: "我的",
     child: Obx(
       () {
         if (mainController.accountService.isLogin.value) {
-          return Stack(
+          final avatar = Stack(
             clipBehavior: .none,
             children: [
               NetworkImgLayer(
@@ -246,6 +386,16 @@ Widget userAvatar({
               ),
             ],
           );
+          if (!unifiedGlass) return avatar;
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: colorScheme.primary.withValues(alpha: 0.38),
+              ),
+            ),
+            child: Padding(padding: const EdgeInsets.all(1.5), child: avatar),
+          );
         }
         return SizedBox(
           width: 38,
@@ -254,7 +404,14 @@ Widget userAvatar({
             tooltip: '点击登录',
             style: IconButton.styleFrom(
               padding: .zero,
-              backgroundColor: colorScheme.onInverseSurface,
+              backgroundColor: unifiedGlass
+                  ? colorScheme.primary.withValues(alpha: 0.10)
+                  : colorScheme.onInverseSurface,
+              side: unifiedGlass
+                  ? BorderSide(
+                      color: colorScheme.primary.withValues(alpha: 0.24),
+                    )
+                  : null,
             ),
             onPressed: mainController.toMinePage,
             icon: Icon(

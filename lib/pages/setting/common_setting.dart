@@ -1,4 +1,5 @@
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/models/common/setting_type.dart';
 import 'package:PiliPlus/pages/setting/models/model.dart';
 import 'package:material_ui/material_ui.dart';
@@ -48,11 +49,19 @@ class _CommonSettingState extends State<CommonSetting> {
   @override
   Widget build(BuildContext context) {
     final showAppBar = widget.showAppBar;
+    final overlayAppBar = showAppBar && PiliGlass.enabled;
+    final topClearance = overlayAppBar
+        ? PiliGlass.appBarClearance(context)
+        : MainChromeInsets.of(context).top;
     return SimpleScaffold(
-      appBar: showAppBar ? AppBar(title: Text(widget.settingType.title)) : null,
+      extendBodyBehindAppBar: overlayAppBar,
+      appBar: showAppBar
+          ? PiliGlassAppBar(title: Text(widget.settingType.title))
+          : null,
       body: ListView.builder(
         key: ValueKey(widget.settingType),
         padding: EdgeInsets.only(
+          top: topClearance,
           left: showAppBar ? padding.left : 0,
           right: showAppBar ? padding.right : 0,
           bottom: padding.bottom + 100,

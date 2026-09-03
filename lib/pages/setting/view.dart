@@ -1,4 +1,5 @@
 import 'package:PiliPlus/common/widgets/flutter/list_tile.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/http/login.dart';
@@ -37,6 +38,8 @@ class SettingPage extends StatefulWidget {
 }
 
 class _SettingPageState extends State<SettingPage> {
+  static const double _liquidSearchHeight = 46;
+
   late SettingType _type = SettingType.privacySetting;
   final RxBool _noAccount = Accounts.account.isEmpty.obs;
   late bool _isPortrait;
@@ -93,44 +96,60 @@ class _SettingPageState extends State<SettingPage> {
 
   @override
   Widget build(BuildContext context) {
+    final useLiquidGlass = PiliGlass.enabled;
+    final topClearance = useLiquidGlass
+        ? PiliGlass.appBarClearance(
+            context,
+            bottomHeight: _liquidSearchHeight,
+          )
+        : 0.0;
     return SimpleScaffold(
-      appBar: AppBar(
+      extendBodyBehindAppBar: useLiquidGlass,
+      appBar: PiliGlassAppBar(
         title: _isPortrait ? const Text('设置') : Text(_type.title),
+        bottom: useLiquidGlass ? _buildLiquidSearchHeader(theme) : null,
+        bottomHeight: useLiquidGlass ? _liquidSearchHeight : 0,
       ),
-      body: ViewSafeArea(
-        child: _isPortrait
-            ? _buildList(theme)
-            : Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 4,
-                    child: _buildList(theme),
-                  ),
-                  VerticalDivider(
-                    width: 1,
-                    color: theme.colorScheme.outline.withValues(alpha: 0.1),
-                  ),
-                  Expanded(
-                    flex: 6,
-                    child: switch (_type) {
-                      .privacySetting ||
-                      .recommendSetting ||
-                      .videoSetting ||
-                      .playSetting ||
-                      .styleSetting ||
-                      .extraSetting => CommonSetting(
-                        settingType: _type,
-                        showAppBar: false,
+      body: MainChromeInsets(
+        insets: EdgeInsets.only(top: topClearance),
+        child: ViewSafeArea(
+          child: _isPortrait
+              ? _buildList(theme, topClearance: topClearance)
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      flex: 4,
+                      child: _buildList(
+                        theme,
+                        topClearance: topClearance,
                       ),
-                      .webdavSetting => const WebDavSettingPage(
-                        showAppBar: false,
-                      ),
-                      .about => const AboutPage(showAppBar: false),
-                    },
-                  ),
-                ],
-              ),
+                    ),
+                    VerticalDivider(
+                      width: 1,
+                      color: theme.colorScheme.outline.withValues(alpha: 0.1),
+                    ),
+                    Expanded(
+                      flex: 6,
+                      child: switch (_type) {
+                        .privacySetting ||
+                        .recommendSetting ||
+                        .videoSetting ||
+                        .playSetting ||
+                        .styleSetting ||
+                        .extraSetting => CommonSetting(
+                          settingType: _type,
+                          showAppBar: false,
+                        ),
+                        .webdavSetting => const WebDavSettingPage(
+                          showAppBar: false,
+                        ),
+                        .about => const AboutPage(showAppBar: false),
+                      },
+                    ),
+                  ],
+                ),
+        ),
       ),
     );
   }
@@ -169,16 +188,19 @@ class _SettingPageState extends State<SettingPage> {
     }
   }
 
-  Widget _buildList(ThemeData theme) {
+  Widget _buildList(ThemeData theme, {required double topClearance}) {
     final padding = MediaQuery.viewPaddingOf(context);
     TextStyle titleStyle = theme.textTheme.titleMedium!;
     TextStyle subTitleStyle = theme.textTheme.labelMedium!.copyWith(
       color: theme.colorScheme.outline,
     );
     return ListView(
-      padding: EdgeInsets.only(bottom: padding.bottom + 100),
+      padding: EdgeInsets.only(
+        top: topClearance,
+        bottom: padding.bottom + 100,
+      ),
       children: [
-        _buildSearchItem(theme),
+        if (!PiliGlass.enabled) _buildSearchItem(theme),
         ..._items
             .take(_items.length - 1)
             .map(
@@ -297,39 +319,54 @@ class _SettingPageState extends State<SettingPage> {
     );
   }
 
-  Widget _buildSearchItem(ThemeData theme) => Padding(
-    padding: const EdgeInsets.only(
-      left: 16,
-      right: 16,
-      bottom: 8,
-    ),
-    child: Material(
-      color: theme.colorScheme.onInverseSurface,
-      borderRadius: const BorderRadius.all(Radius.circular(50)),
-      child: InkWell(
-        onTap: () => Get.toNamed('/settingsSearch'),
-        borderRadius: const BorderRadius.all(Radius.circular(50)),
-        child: const Padding(
-          padding: EdgeInsets.symmetric(vertical: 8),
-          child: Center(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  size: 18,
-                  applyTextScaling: true,
-                  Icons.search,
-                ),
-                Text(
-                  ' 搜索',
-                  style: TextStyle(height: 1),
-                  strutStyle: StrutStyle(height: 1, leading: 0),
-                ),
-              ],
-            ),
+  Widget _buildSearchItem(ThemeData theme) {
+    const borderRadius = BorderRadius.all(Radius.circular(50));
+    return Padding(
+      padding: const EdgeInsets.only(left: 16, right: 16, bottom: 8),
+      child: Material(
+        color: theme.colorScheme.onInverseSurface,
+        borderRadius: borderRadius,
+        child: _buildSearchInk(borderRadius),
+      ),
+    );
+  }
+
+  Widget _buildLiquidSearchHeader(ThemeData theme) {
+    const borderRadius = BorderRadius.all(Radius.circular(50));
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      child: Material(
+        color: theme.colorScheme.onSurface.withValues(alpha: 0.035),
+        borderRadius: borderRadius,
+        child: _buildSearchInk(borderRadius),
+      ),
+    );
+  }
+
+  Widget _buildSearchInk(BorderRadius borderRadius) {
+    return InkWell(
+      onTap: () => Get.toNamed('/settingsSearch'),
+      borderRadius: borderRadius,
+      child: const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: Center(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                size: 18,
+                applyTextScaling: true,
+                Icons.search,
+              ),
+              Text(
+                ' 搜索',
+                style: TextStyle(height: 1),
+                strutStyle: StrutStyle(height: 1, leading: 0),
+              ),
+            ],
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

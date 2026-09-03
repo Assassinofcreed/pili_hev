@@ -61,6 +61,7 @@ class SplitModel extends SettingsModel {
     needReboot: switchModel.needReboot,
     leading: normalModel.leading,
     onTap: switchModel.onTap,
+    enabled: switchModel.enabled?.call() ?? true,
     contentPadding: contentPadding,
     titleStyle: titleStyle,
     isSplit: true,
@@ -164,6 +165,7 @@ class SwitchModel extends SettingsModel {
   final ValueChanged<bool>? onChanged;
   final bool needReboot;
   final void Function(BuildContext context)? onTap;
+  final ValueGetter<bool>? enabled;
 
   const SwitchModel({
     super.subtitle,
@@ -176,6 +178,7 @@ class SwitchModel extends SettingsModel {
     this.onChanged,
     this.needReboot = false,
     this.onTap,
+    this.enabled,
   });
 
   const SwitchModel.split({
@@ -184,6 +187,7 @@ class SwitchModel extends SettingsModel {
     this.needReboot = false,
     this.onChanged,
     this.onTap,
+    this.enabled,
   }) : title = null;
 
   @override
@@ -201,6 +205,7 @@ class SwitchModel extends SettingsModel {
     needReboot: needReboot,
     leading: leading,
     onTap: onTap,
+    enabled: enabled?.call() ?? true,
     contentPadding: contentPadding,
     titleStyle: titleStyle,
   );

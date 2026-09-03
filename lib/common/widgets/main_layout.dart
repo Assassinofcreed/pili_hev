@@ -11,11 +11,13 @@ class MainLayout
     required this.sideBar,
     required this.bottomNav,
     required this.body,
+    this.overlaySideBar = false,
   });
 
   final Widget? sideBar;
   final Widget? bottomNav;
   final Widget body;
+  final bool overlaySideBar;
 
   @override
   Iterable<MainType> get slots => MainType.values;
@@ -31,14 +33,33 @@ class MainLayout
   SlottedContainerRenderObjectMixin<MainType, RenderBox> createRenderObject(
     BuildContext context,
   ) {
-    return _RenderMainLayout();
+    return RenderMainLayout(overlaySideBar);
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant RenderMainLayout renderObject,
+  ) {
+    renderObject.overlaySideBar = overlaySideBar;
   }
 }
 
-class _RenderMainLayout extends RenderBox
+class RenderMainLayout extends RenderBox
     with
         SlottedContainerRenderObjectMixin<MainType, RenderBox>,
         SlottedLayoutMixin {
+  RenderMainLayout(this._overlaySideBar);
+
+  bool _overlaySideBar;
+  bool get overlaySideBar => _overlaySideBar;
+  set overlaySideBar(bool value) {
+    if (_overlaySideBar == value) return;
+    _overlaySideBar = value;
+    markNeedsLayout();
+    markNeedsPaint();
+  }
+
   RenderBox? get sideBar => childForSlot(.sideBar);
   RenderBox? get bottomNav => childForSlot(.bottomNav);
   RenderBox get body => childForSlot(.body)!;
@@ -62,11 +83,19 @@ class _RenderMainLayout extends RenderBox
       ).width;
       setOffset(sideBar, .zero);
 
-      bodyOffset = Offset(sideBarWidth, 0);
-      bodyConstraints = BoxConstraints.tightFor(
-        width: constraints.maxWidth - sideBarWidth,
-        height: constraints.maxHeight,
-      );
+      if (overlaySideBar) {
+        bodyOffset = .zero;
+        bodyConstraints = BoxConstraints.tightFor(
+          width: constraints.maxWidth,
+          height: constraints.maxHeight,
+        );
+      } else {
+        bodyOffset = Offset(sideBarWidth, 0);
+        bodyConstraints = BoxConstraints.tightFor(
+          width: constraints.maxWidth - sideBarWidth,
+          height: constraints.maxHeight,
+        );
+      }
     } else {
       final bottomNav = this.bottomNav;
       if (bottomNav != null) {
@@ -102,8 +131,13 @@ class _RenderMainLayout extends RenderBox
       }
     }
 
-    doPaint(sideBar);
-    doPaint(body);
+    if (overlaySideBar) {
+      doPaint(body);
+      doPaint(sideBar);
+    } else {
+      doPaint(sideBar);
+      doPaint(body);
+    }
     doPaint(bottomNav);
   }
 }
