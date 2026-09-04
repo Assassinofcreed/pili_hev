@@ -4,11 +4,13 @@ import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/gesture/horizontal_drag_gesture_recognizer.dart';
 import 'package:PiliPlus/common/widgets/keep_alive_wrapper.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart'
     show tabBarScrollPhysics;
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/history/list.dart';
+import 'package:PiliPlus/models_new/history/tab.dart';
 import 'package:PiliPlus/pages/history/base_controller.dart';
 import 'package:PiliPlus/pages/history/controller.dart';
 import 'package:PiliPlus/pages/history/widgets/item.dart';
@@ -87,25 +89,7 @@ class _HistoryPageState extends State<HistoryPage>
   Widget build(BuildContext context) {
     super.build(context);
     final padding = MediaQuery.viewPaddingOf(context);
-    Widget child = refreshIndicator(
-      key: _historyController.programmaticRefreshKey,
-      onRefresh: _historyController.onRefresh,
-      child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        controller: _historyController.scrollController,
-        slivers: [
-          SliverPadding(
-            padding: EdgeInsets.only(
-              top: 7,
-              bottom: padding.bottom + 100,
-            ),
-            sliver: Obx(
-              () => _buildBody(_historyController.loadingState.value),
-            ),
-          ),
-        ],
-      ),
-    );
+    final child = Builder(builder: _buildHistoryList);
     if (widget.type != null) {
       return child;
     }
@@ -113,6 +97,51 @@ class _HistoryPageState extends State<HistoryPage>
       () {
         final enableMultiSelect =
             _historyController.baseCtr.enableMultiSelect.value;
+        final useLiquidGlass = PiliGlass.enabled;
+        final appBarPrimary = PiliGlass.primaryForMainTab(
+          context,
+          isMainTab: widget.isMainTab,
+        );
+        final tabs = _historyController.tabs;
+        final tabBar = tabs.isEmpty
+            ? null
+            : _buildTabBar(enableMultiSelect, tabs);
+        final pauseTip = _buildPauseTip(liquid: useLiquidGlass);
+        final liquidBottomHeight =
+            (tabBar == null ? 0.0 : kTextTabBarHeight) +
+            (pauseTip?.preferredSize.height ?? 0.0);
+        final liquidBottom = liquidBottomHeight == 0
+            ? null
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [?pauseTip, ?tabBar],
+              );
+        final topClearance = useLiquidGlass
+            ? PiliGlass.appBarClearance(
+                context,
+                primary: appBarPrimary,
+                bottomHeight: liquidBottomHeight,
+              )
+            : 0.0;
+        final pages = tabs.isEmpty
+            ? child
+            : TabBarView(
+                physics: enableMultiSelect
+                    ? const NeverScrollableScrollPhysics()
+                    : tabBarScrollPhysics,
+                controller: _historyController.tabController,
+                horizontalDragGestureRecognizer:
+                    CustomHorizontalDragGestureRecognizer.new,
+                children: [
+                  KeepAliveWrapper(child: child),
+                  ...tabs.map((item) => HistoryPage(type: item.type)),
+                ],
+              );
+        final currentAppBar = MultiSelectAppBarWidget(
+          visible: enableMultiSelect,
+          ctr: currCtr(),
+          child: _buildAppBar,
+        );
         return popScope(
           canPop: !enableMultiSelect,
           onPopInvokedWithResult: (didPop, result) {
@@ -121,67 +150,96 @@ class _HistoryPageState extends State<HistoryPage>
             }
           },
           child: SimpleScaffold(
-            appBar: MultiSelectAppBarWidget(
-              visible: enableMultiSelect,
-              ctr: currCtr(),
-              child: _buildAppBar,
+            extendBodyBehindAppBar: useLiquidGlass,
+            appBar: PiliGlassSelectableAppBar(
+              current: currentAppBar,
+              selecting: enableMultiSelect,
+              primary: appBarPrimary,
+              titleSpacing: widget.isMainTab ? 24 : null,
+              title: const Text('观看记录'),
+              selectionTitle: Obx(
+                () => Text('已选: ${currCtr().checkedCount}'),
+              ),
+              onCancel: currCtr().handleSelect,
+              onSelectAll: () => currCtr().handleSelect(checked: true),
+              onRemove: () {
+                final ctr = currCtr();
+                if (ctr.checkedCount != 0) ctr.onRemove();
+              },
+              actions: _buildAppBar.actions,
+              bottom: liquidBottom,
+              bottomHeight: liquidBottomHeight,
             ),
-            body: Padding(
-              padding: .only(left: padding.left, right: padding.right),
-              child: Obx(() {
-                final tabs = _historyController.tabs;
-                if (tabs.isEmpty) {
-                  return child;
-                }
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ?_buildPauseTip,
-                    TabBar(
-                      controller: _historyController.tabController,
-                      onTap: (index) {
-                        if (!_historyController
-                            .tabController!
-                            .indexIsChanging) {
-                          currCtr().scrollController.animToTop();
-                        } else {
-                          if (enableMultiSelect) {
-                            currCtr(
-                              _historyController.tabController!.previousIndex,
-                            ).handleSelect();
-                          }
-                        }
-                      },
-                      tabs: [
-                        const Tab(text: '全部'),
-                        ...tabs.map((item) => Tab(text: item.name)),
-                      ],
+            body: useLiquidGlass
+                ? MainChromeInsets(
+                    insets: MainChromeInsets.merge(
+                      MainChromeInsets.of(context),
+                      EdgeInsets.only(top: topClearance),
                     ),
-                    Expanded(
-                      child: TabBarView(
-                        physics: enableMultiSelect
-                            ? const NeverScrollableScrollPhysics()
-                            : tabBarScrollPhysics,
-                        controller: _historyController.tabController,
-                        horizontalDragGestureRecognizer:
-                            CustomHorizontalDragGestureRecognizer.new,
-                        children: [
-                          KeepAliveWrapper(child: child),
-                          ...tabs.map(
-                            (item) => HistoryPage(type: item.type),
+                    child: MainChromeSafeArea(child: pages),
+                  )
+                : Padding(
+                    padding: .only(left: padding.left, right: padding.right),
+                    child: tabs.isEmpty
+                        ? child
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              ?pauseTip,
+                              tabBar!,
+                              Expanded(child: pages),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
-                  ],
-                );
-              }),
-            ),
+                  ),
           ),
         );
       },
     );
   }
+
+  Widget _buildHistoryList(BuildContext context) => refreshIndicator(
+    key: _historyController.programmaticRefreshKey,
+    onRefresh: _historyController.onRefresh,
+    child: CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      controller: _historyController.scrollController,
+      slivers: [
+        SliverPadding(
+          padding: MainChromeInsets.resolveScrollPadding(
+            context,
+            current: EdgeInsets.only(
+              top: 7,
+              bottom: MediaQuery.viewPaddingOf(context).bottom + 100,
+            ),
+            liquidMinimum: const EdgeInsets.only(top: 7, bottom: 16),
+          ),
+          sliver: Obx(
+            () => _buildBody(_historyController.loadingState.value),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _buildTabBar(
+    bool enableMultiSelect,
+    List<HistoryTab> tabs,
+  ) => TabBar(
+    controller: _historyController.tabController,
+    onTap: (index) {
+      if (!_historyController.tabController!.indexIsChanging) {
+        currCtr().scrollController.animToTop();
+      } else if (enableMultiSelect) {
+        currCtr(
+          _historyController.tabController!.previousIndex,
+        ).handleSelect();
+      }
+    },
+    tabs: [
+      const Tab(text: '全部'),
+      ...tabs.map((item) => Tab(text: item.name)),
+    ],
+  );
 
   AppBar get _buildAppBar => AppBar(
     primary: !widget.isMainTab,
@@ -263,14 +321,16 @@ class _HistoryPageState extends State<HistoryPage>
     };
   }
 
-  PreferredSizeWidget? get _buildPauseTip {
+  PreferredSizeWidget? _buildPauseTip({bool liquid = false}) {
     if (_historyController.baseCtr.pauseStatus.value) {
       final theme = Theme.of(context).colorScheme;
       return PreferredSize(
         preferredSize: const Size.fromHeight(38),
         child: Container(
           height: 38,
-          color: theme.secondaryContainer.withValues(alpha: 0.8),
+          color: theme.secondaryContainer.withValues(
+            alpha: liquid ? 0.26 : 0.8,
+          ),
           padding: const EdgeInsets.only(left: 16, right: 6),
           child: Row(
             children: [

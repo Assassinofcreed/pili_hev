@@ -2,6 +2,7 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/loading_widget.dart'
     show m3eLoading;
 import 'package:PiliPlus/http/loading_state.dart';
@@ -40,11 +41,20 @@ class _FavTopicPageState extends State<FavTopicPage>
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverPadding(
-            padding: EdgeInsets.only(
-              left: Style.safeSpace,
-              right: Style.safeSpace,
-              top: Style.safeSpace,
-              bottom: MediaQuery.viewPaddingOf(context).bottom + 100,
+            padding: MainChromeInsets.resolveScrollPadding(
+              context,
+              current: EdgeInsets.only(
+                left: Style.safeSpace,
+                right: Style.safeSpace,
+                top: Style.safeSpace,
+                bottom: MediaQuery.viewPaddingOf(context).bottom + 100,
+              ),
+              liquidMinimum: const EdgeInsets.only(
+                left: Style.safeSpace,
+                right: Style.safeSpace,
+                top: Style.safeSpace,
+                bottom: 16,
+              ),
             ),
             sliver: Obx(
               () => _buildBody(theme, _controller.loadingState.value),

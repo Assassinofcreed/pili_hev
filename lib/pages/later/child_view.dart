@@ -1,5 +1,6 @@
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/later_view_type.dart';
 import 'package:PiliPlus/models/common/video/source_type.dart';
@@ -50,9 +51,13 @@ class _LaterViewChildPageState extends State<LaterViewChildPage>
         controller: _laterController.scrollController,
         slivers: [
           SliverPadding(
-            padding: EdgeInsets.only(
-              top: 7,
-              bottom: MediaQuery.viewPaddingOf(context).bottom + 85,
+            padding: MainChromeInsets.resolveScrollPadding(
+              context,
+              current: EdgeInsets.only(
+                top: 7,
+                bottom: MediaQuery.viewPaddingOf(context).bottom + 85,
+              ),
+              liquidMinimum: const EdgeInsets.only(top: 7, bottom: 16),
             ),
             sliver: Obx(
               () => _buildBody(_laterController.loadingState.value),

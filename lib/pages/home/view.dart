@@ -107,43 +107,55 @@ class _HomePageState extends CommonPageState<HomePage>
 
     if (liquidPortrait) {
       final parentInsets = MainChromeInsets.of(context);
+      final statusBarInset = PiliGlass.mainStatusBarInset(context);
       final topInset =
-          Style.topBarHeight + (_homeController.tabs.length > 1 ? 50 : 6) + 8;
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          MainChromeInsets(
-            insets: parentInsets.copyWith(top: topInset),
-            child: pages,
-          ),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: PiliGlassHeader(
-              margin: const EdgeInsets.fromLTRB(10, 4, 10, 4),
-              radius: 30,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _liquidAppBar(),
-                  tabBar,
-                ],
+          statusBarInset +
+          Style.topBarHeight +
+          (_homeController.tabs.length > 1 ? 50 : 6) +
+          8;
+      return MainChromeSafeArea(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            MainChromeInsets(
+              insets: MainChromeInsets.merge(
+                parentInsets,
+                EdgeInsets.only(top: topInset),
+              ),
+              child: pages,
+            ),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: PiliGlassHeader(
+                primary: statusBarInset > 0,
+                margin: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+                radius: 30,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _liquidAppBar(),
+                    tabBar,
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       );
     }
 
-    return Column(
-      children: [
-        if (!_mainController.useSideBar &&
-            MediaQuery.sizeOf(context).isPortrait)
-          customAppBar(),
-        tabBar,
-        Expanded(child: pages),
-      ],
+    return MainChromeSafeArea(
+      child: Column(
+        children: [
+          if (!_mainController.useSideBar &&
+              MediaQuery.sizeOf(context).isPortrait)
+            customAppBar(),
+          tabBar,
+          Expanded(child: pages),
+        ],
+      ),
     );
   }
 
@@ -200,7 +212,7 @@ class _HomePageState extends CommonPageState<HomePage>
             duration: const Duration(milliseconds: 200),
             child: AnimatedContainer(
               curve: Curves.easeInOutCubicEmphasized,
-              duration: const Duration(milliseconds: 260),
+              duration: PiliGlass.motionDuration(context),
               height: visible ? Style.topBarHeight : 0,
               padding: padding,
               child: child,

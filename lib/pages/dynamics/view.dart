@@ -21,6 +21,8 @@ class DynamicsPage extends StatefulWidget {
 
 class _DynamicsPageState extends CommonPageState<DynamicsPage>
     with AutomaticKeepAliveClientMixin {
+  static const _liquidHeaderHeight = 58.0;
+
   final _dynamicsController = Get.putOrFind(DynamicsController.new);
   UpPanelPosition get upPanelPosition => _dynamicsController.upPanelPosition;
   late final MainController _mainController = Get.find<MainController>();
@@ -28,10 +30,13 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
   @override
   bool get wantKeepAlive => true;
 
-  Widget upPanelPart(ColorScheme colorScheme) {
+  Widget upPanelPart(
+    ColorScheme colorScheme, {
+    required double liquidTopClearance,
+  }) {
     final isTop = upPanelPosition == .top;
     final needBg = upPanelPosition.index > 2;
-    return Material(
+    final panel = Material(
       type: needBg ? .canvas : .transparency,
       color: needBg ? colorScheme.surface : null,
       child: SizedBox(
@@ -51,6 +56,15 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
         ),
       ),
     );
+    if (!PiliGlass.enabled) return panel;
+
+    return switch (upPanelPosition) {
+      .top || .leftFixed || .rightFixed => Padding(
+        padding: EdgeInsets.only(top: liquidTopClearance),
+        child: panel,
+      ),
+      .leftDrawer || .rightDrawer => panel,
+    };
   }
 
   Widget _buildUpPanel(LoadingState<FollowUpModel> upState) {
@@ -93,6 +107,9 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
   Widget build(BuildContext context) {
     super.build(context);
     final colorScheme = ColorScheme.of(context);
+    final useLiquidGlass = PiliGlass.enabled;
+    final statusBarInset = PiliGlass.mainStatusBarInset(context);
+    final liquidHeaderClearance = statusBarInset + _liquidHeaderHeight;
 
     Widget? drawer;
     Widget? endDrawer;
@@ -111,14 +128,20 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
       case .top:
         child = Column(
           children: [
-            upPanelPart(colorScheme),
+            upPanelPart(
+              colorScheme,
+              liquidTopClearance: liquidHeaderClearance,
+            ),
             Expanded(child: child),
           ],
         );
       case .leftFixed:
         child = Row(
           children: [
-            upPanelPart(colorScheme),
+            upPanelPart(
+              colorScheme,
+              liquidTopClearance: liquidHeaderClearance,
+            ),
             Expanded(child: child),
           ],
         );
@@ -126,60 +149,90 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
         child = Row(
           children: [
             Expanded(child: child),
-            upPanelPart(colorScheme),
+            upPanelPart(
+              colorScheme,
+              liquidTopClearance: liquidHeaderClearance,
+            ),
           ],
         );
       case .leftDrawer:
-        drawer = upPanelPart(colorScheme);
+        drawer = upPanelPart(
+          colorScheme,
+          liquidTopClearance: liquidHeaderClearance,
+        );
         leading = const DrawerButton();
       case .rightDrawer:
-        endDrawer = upPanelPart(colorScheme);
+        endDrawer = upPanelPart(
+          colorScheme,
+          liquidTopClearance: liquidHeaderClearance,
+        );
         actions = const EndDrawerButton();
     }
 
-    return Scaffold(
-      primary: false,
-      resizeToAvoidBottomInset: false,
-      backgroundColor: Colors.transparent,
-      appBar: PreferredSize(
-        preferredSize: Size.fromHeight(PiliGlass.enabled ? 58 : 50),
-        child: PiliGlassHeader(
-          margin: const EdgeInsets.fromLTRB(10, 5, 10, 3),
-          child: Row(
-            children: [
-              ?leading,
-              Expanded(
-                child: TabBar(
-                  dividerHeight: 0,
-                  isScrollable: true,
-                  tabAlignment: .start,
-                  dividerColor: Colors.transparent,
-                  labelColor: colorScheme.primary,
-                  indicatorColor: colorScheme.primary,
-                  controller: _dynamicsController.tabController,
-                  unselectedLabelColor: colorScheme.onSurface,
-                  labelStyle:
-                      TabBarTheme.of(context).labelStyle
-                          ?.copyWith(fontSize: 13) ??
-                      const TextStyle(fontSize: 13),
-                  tabs: _dynamicsController.tabs
-                      .map((e) => Tab(text: e.label))
-                      .toList(),
-                  onTap: (index) {
-                    if (!_dynamicsController.tabController.indexIsChanging) {
-                      _dynamicsController.animateToTop();
-                    }
-                  },
-                ),
+    final body = onBuild(child);
+    final header = PreferredSize(
+      preferredSize: Size.fromHeight(
+        useLiquidGlass ? liquidHeaderClearance : 50,
+      ),
+      child: PiliGlassHeader(
+        primary: statusBarInset > 0,
+        margin: const EdgeInsets.fromLTRB(10, 5, 10, 3),
+        child: Row(
+          children: [
+            ?leading,
+            Expanded(
+              child: TabBar(
+                dividerHeight: 0,
+                isScrollable: true,
+                tabAlignment: .start,
+                dividerColor: Colors.transparent,
+                labelColor: colorScheme.primary,
+                indicatorColor: colorScheme.primary,
+                controller: _dynamicsController.tabController,
+                unselectedLabelColor: colorScheme.onSurface,
+                labelStyle:
+                    TabBarTheme.of(context).labelStyle
+                        ?.copyWith(fontSize: 13) ??
+                    const TextStyle(fontSize: 13),
+                tabs: _dynamicsController.tabs
+                    .map((e) => Tab(text: e.label))
+                    .toList(),
+                onTap: (index) {
+                  if (!_dynamicsController.tabController.indexIsChanging) {
+                    _dynamicsController.animateToTop();
+                  }
+                },
               ),
-              ?actions,
-            ],
-          ),
+            ),
+            ?actions,
+          ],
         ),
       ),
-      drawer: drawer,
-      endDrawer: endDrawer,
-      body: onBuild(child),
+    );
+    final parentInsets = MainChromeInsets.of(context);
+    final liquidBodyInsets = EdgeInsets.fromLTRB(
+      parentInsets.left,
+      upPanelPosition == .top ? 0 : liquidHeaderClearance,
+      parentInsets.right,
+      parentInsets.bottom,
+    );
+
+    return MainChromeSafeArea(
+      child: Scaffold(
+        primary: false,
+        resizeToAvoidBottomInset: false,
+        backgroundColor: Colors.transparent,
+        extendBodyBehindAppBar: useLiquidGlass,
+        appBar: header,
+        drawer: drawer,
+        endDrawer: endDrawer,
+        body: useLiquidGlass
+            ? MainChromeInsets(
+                insets: liquidBodyInsets,
+                child: body,
+              )
+            : body,
+      ),
     );
   }
 }

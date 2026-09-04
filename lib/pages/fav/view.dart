@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show tabBarView;
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
@@ -82,124 +83,153 @@ class _FavPageState extends State<FavPage> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    final useLiquidGlass = PiliGlass.enabled;
+    final appBarPrimary = PiliGlass.primaryForMainTab(
+      context,
+      isMainTab: widget.isMainTab,
+    );
+    final actions = _buildActions();
+    final tabBar = _buildTabBar();
+    final currentAppBar = AppBar(
+      primary: !widget.isMainTab,
+      centerTitle: false,
+      titleSpacing: widget.isMainTab ? 24 : null,
+      title: const Text('我的收藏'),
+      actions: actions,
+    );
+    final topClearance = useLiquidGlass
+        ? PiliGlass.appBarClearance(
+            context,
+            primary: appBarPrimary,
+            bottomHeight: kTextTabBarHeight,
+          )
+        : 0.0;
+    final pages = tabBarView(
+      controller: _tabController,
+      children: FavTabType.values.map((item) => item.page).toList(),
+    );
+
     return SimpleScaffold(
-      appBar: AppBar(
-        primary: !widget.isMainTab,
+      extendBodyBehindAppBar: useLiquidGlass,
+      appBar: PiliGlassAppBar(
+        current: currentAppBar,
+        primary: appBarPrimary,
         centerTitle: false,
         titleSpacing: widget.isMainTab ? 24 : null,
         title: const Text('我的收藏'),
-        actions: [
-          Obx(
-            () => _showVideoFavMenu.value
-                ? IconButton(
-                    onPressed: () => Get.toNamed('/createFav')?.then(
-                      (data) {
-                        if (data != null) {
-                          final list =
-                              _favController.loadingState.value.dataOrNull;
-                          if (list != null && list.isNotEmpty) {
-                            list.insert(1, data);
-                            _favController.loadingState.refresh();
-                          } else {
-                            _favController.loadingState.value = Success([data]);
-                          }
-                        }
-                      },
-                    ),
-                    icon: const Icon(Icons.add),
-                    tooltip: '新建收藏夹',
-                  )
-                : const SizedBox.shrink(),
-          ),
-          Obx(
-            () => _showVideoFavMenu.value
-                ? IconButton(
-                    onPressed: () {
-                      if (_favController.loadingState.value.isSuccess) {
-                        if (!_favController.isEnd) {
-                          SmartDialog.showToast('加载全部收藏夹再排序');
-                          return;
-                        }
-                        Get.to(
-                          FavFolderSortPage(favController: _favController),
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.sort),
-                    tooltip: '收藏夹排序',
-                  )
-                : const SizedBox.shrink(),
-          ),
-          Obx(
-            () => _showVideoFavMenu.value
-                ? IconButton(
-                    onPressed: () {
-                      if (_favController.loadingState.value case Success(
-                        :final response,
-                      )) {
-                        try {
-                          final item = response!.first;
-                          Get.toNamed(
-                            '/favSearch',
-                            arguments: {
-                              'type': 1,
-                              'mediaId': item.id,
-                              'title': item.title,
-                              'count': item.mediaCount,
-                              'isOwner': true,
-                            },
-                          );
-                        } catch (_) {}
-                      }
-                    },
-                    icon: const Icon(Icons.search_outlined),
-                    tooltip: '搜索',
-                  )
-                : const SizedBox.shrink(),
-          ),
-          const SizedBox(width: 6),
-        ],
+        actions: actions,
+        bottom: tabBar,
+        bottomHeight: kTextTabBarHeight,
       ),
-      body: ViewSafeArea(
-        child: Column(
-          children: [
-            TabBar(
-              controller: _tabController,
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
-              tabs: FavTabType.values
-                  .map((item) => Tab(text: item.title))
-                  .toList(),
-              onTap: (index) {
-                try {
-                  if (!_tabController.indexIsChanging) {
-                    switch (FavTabType.values[index]) {
-                      case FavTabType.video:
-                        _favController.scrollController.animToTop();
-                      case FavTabType.article:
-                        Get.find<FavArticleController>().scrollController
-                            .animToTop();
-                      case FavTabType.topic:
-                        Get.find<FavTopicController>().scrollController
-                            .animToTop();
-                      case FavTabType.cheese:
-                        Get.find<FavCheeseController>().scrollController
-                            .animToTop();
-                      default:
-                    }
-                  }
-                } catch (_) {}
-              },
-            ),
-            Expanded(
-              child: tabBarView(
-                controller: _tabController,
-                children: FavTabType.values.map((item) => item.page).toList(),
+      body: useLiquidGlass
+          ? MainChromeInsets(
+              insets: MainChromeInsets.merge(
+                MainChromeInsets.of(context),
+                EdgeInsets.only(top: topClearance),
+              ),
+              child: MainChromeSafeArea(child: pages),
+            )
+          : ViewSafeArea(
+              child: Column(
+                children: [
+                  tabBar,
+                  Expanded(child: pages),
+                ],
               ),
             ),
-          ],
-        ),
-      ),
     );
   }
+
+  Widget _buildTabBar() => TabBar(
+    controller: _tabController,
+    isScrollable: true,
+    tabAlignment: TabAlignment.start,
+    tabs: FavTabType.values.map((item) => Tab(text: item.title)).toList(),
+    onTap: (index) {
+      try {
+        if (!_tabController.indexIsChanging) {
+          switch (FavTabType.values[index]) {
+            case FavTabType.video:
+              _favController.scrollController.animToTop();
+            case FavTabType.article:
+              Get.find<FavArticleController>().scrollController.animToTop();
+            case FavTabType.topic:
+              Get.find<FavTopicController>().scrollController.animToTop();
+            case FavTabType.cheese:
+              Get.find<FavCheeseController>().scrollController.animToTop();
+            default:
+          }
+        }
+      } catch (_) {}
+    },
+  );
+
+  List<Widget> _buildActions() => [
+    Obx(
+      () => _showVideoFavMenu.value
+          ? IconButton(
+              onPressed: () => Get.toNamed('/createFav')?.then(
+                (data) {
+                  if (data != null) {
+                    final list = _favController.loadingState.value.dataOrNull;
+                    if (list != null && list.isNotEmpty) {
+                      list.insert(1, data);
+                      _favController.loadingState.refresh();
+                    } else {
+                      _favController.loadingState.value = Success([data]);
+                    }
+                  }
+                },
+              ),
+              icon: const Icon(Icons.add),
+              tooltip: '新建收藏夹',
+            )
+          : const SizedBox.shrink(),
+    ),
+    Obx(
+      () => _showVideoFavMenu.value
+          ? IconButton(
+              onPressed: () {
+                if (_favController.loadingState.value.isSuccess) {
+                  if (!_favController.isEnd) {
+                    SmartDialog.showToast('加载全部收藏夹再排序');
+                    return;
+                  }
+                  Get.to(FavFolderSortPage(favController: _favController));
+                }
+              },
+              icon: const Icon(Icons.sort),
+              tooltip: '收藏夹排序',
+            )
+          : const SizedBox.shrink(),
+    ),
+    Obx(
+      () => _showVideoFavMenu.value
+          ? IconButton(
+              onPressed: () {
+                if (_favController.loadingState.value case Success(
+                  :final response,
+                )) {
+                  try {
+                    final item = response!.first;
+                    Get.toNamed(
+                      '/favSearch',
+                      arguments: {
+                        'type': 1,
+                        'mediaId': item.id,
+                        'title': item.title,
+                        'count': item.mediaCount,
+                        'isOwner': true,
+                      },
+                    );
+                  } catch (_) {}
+                }
+              },
+              icon: const Icon(Icons.search_outlined),
+              tooltip: '搜索',
+            )
+          : const SizedBox.shrink(),
+    ),
+    const SizedBox(width: 6),
+  ];
 }

@@ -59,6 +59,16 @@ void main() {
     expect(PiliGlass.groupEngineBlurEnabled, isFalse);
   });
 
+  test('main chrome insets merge each edge without dropping its parent', () {
+    expect(
+      MainChromeInsets.merge(
+        const EdgeInsets.only(left: 96, bottom: 104),
+        const EdgeInsets.only(top: 112, bottom: 16),
+      ),
+      const EdgeInsets.fromLTRB(96, 112, 0, 104),
+    );
+  });
+
   testWidgets('standard build passes a glass surface through unchanged', (
     tester,
   ) async {
@@ -112,6 +122,128 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'primary unified header keeps controls below the system status bar',
+    (tester) async {
+      PiliGlass.debugEnabledOverride = true;
+      const childKey = ValueKey('primary-header-controls');
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(
+              size: Size(400, 800),
+              viewPadding: EdgeInsets.only(top: 32),
+            ),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: PiliGlassHeader(
+                primary: true,
+                margin: EdgeInsets.zero,
+                child: SizedBox(key: childKey, width: 200, height: 50),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(tester.getTopLeft(find.byKey(childKey)).dy, 32);
+      expect(tester.getSize(find.byType(PiliGlassHeader)).height, 82);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('current style does not build a scroll-edge backdrop pass', (
+    tester,
+  ) async {
+    PiliGlass.debugEnabledOverride = false;
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PiliGlassScrollEdge(edge: PiliGlassEdge.top, height: 60),
+      ),
+    );
+
+    expect(find.byType(BackdropFilter), findsNothing);
+  });
+
+  testWidgets(
+    'liquid scroll padding inherits only vertical chrome by default',
+    (
+      tester,
+    ) async {
+      PiliGlass.debugEnabledOverride = true;
+      EdgeInsets? resolved;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(400, 800),
+              viewPadding: EdgeInsets.only(bottom: 12),
+            ),
+            child: MainChromeInsets(
+              insets: const EdgeInsets.fromLTRB(96, 112, 8, 104),
+              child: Builder(
+                builder: (context) {
+                  resolved = MainChromeInsets.resolveScrollPadding(
+                    context,
+                    current: const EdgeInsets.only(bottom: 100),
+                    liquidMinimum: const EdgeInsets.only(top: 7, bottom: 16),
+                  );
+                  return const SizedBox.shrink();
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(resolved, const EdgeInsets.fromLTRB(0, 112, 0, 104));
+    },
+  );
+
+  testWidgets(
+    'main chrome safe area reserves rail interactions only in liquid',
+    (
+      tester,
+    ) async {
+      const childKey = ValueKey('safe-main-content');
+
+      Future<Rect> pump(bool liquid) async {
+        PiliGlass.debugEnabledOverride = liquid;
+        await tester.pumpWidget(
+          MaterialApp(
+            key: ValueKey(liquid),
+            home: const Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 400,
+                height: 300,
+                child: MainChromeInsets(
+                  insets: EdgeInsets.only(left: 96, right: 8),
+                  child: MainChromeSafeArea(
+                    child: SizedBox.expand(key: childKey),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        return tester.getRect(find.byKey(childKey));
+      }
+
+      final currentRect = await pump(false);
+      expect(currentRect.left, 0);
+      expect(currentRect.width, 400);
+
+      final liquidRect = await pump(true);
+      expect(liquidRect.left, 96);
+      expect(liquidRect.width, 296);
+    },
+  );
+
   testWidgets('overlay glass app bar keeps the body laid out and visible', (
     tester,
   ) async {
@@ -147,6 +279,65 @@ void main() {
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('selection state swaps inside one glass app bar lens', (
+    tester,
+  ) async {
+    PiliGlass.debugEnabledOverride = true;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SimpleScaffold(
+          extendBodyBehindAppBar: true,
+          appBar: PiliGlassSelectableAppBar(
+            selecting: true,
+            title: const Text('普通标题'),
+            selectionTitle: const Text('已选: 2'),
+            onCancel: () {},
+            onSelectAll: () {},
+            onRemove: () {},
+            current: AppBar(title: const Text('当前风格')),
+            bottomHeight: kTextTabBarHeight,
+            bottom: const Text('统一标签栏'),
+          ),
+          body: const SizedBox.expand(),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('已选: 2'), findsOneWidget);
+    expect(find.text('统一标签栏'), findsOneWidget);
+    expect(find.text('当前风格'), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget.runtimeType.toString() == 'LiquidGlassLens',
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('reduced motion disables chrome deformation duration', (
+    tester,
+  ) async {
+    Duration? duration;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: Builder(
+            builder: (context) {
+              duration = PiliGlass.motionDuration(context);
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ),
+    );
+
+    expect(duration, Duration.zero);
   });
 
   testWidgets('liquid navigation supports two through six labelled items', (

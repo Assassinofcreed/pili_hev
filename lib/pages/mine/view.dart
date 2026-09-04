@@ -5,6 +5,7 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/flutter/list_tile.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/player_bar.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/mine_card_type.dart';
@@ -85,32 +86,76 @@ class _MediaPageState extends CommonPageState<MinePage>
     super.build(context);
     final theme = Theme.of(context);
     final secondary = theme.colorScheme.secondary;
-    return Column(
-      children: [
-        Padding(
-          padding: const .symmetric(vertical: 10),
-          child: _buildHeaderActions,
+    final useLiquidGlass = PiliGlass.enabled;
+    final statusBarInset = PiliGlass.mainStatusBarInset(context);
+    final liquidHeaderClearance = statusBarInset + 62;
+    Widget list = Material(
+      type: .transparency,
+      child: refreshIndicator(
+        onRefresh: controller.onRefresh,
+        child: onBuild(
+          ListView(
+            key: const PageStorageKey('mine-list'),
+            padding: MainChromeInsets.resolveScrollPadding(
+              context,
+              current: const EdgeInsets.only(bottom: 100),
+              liquidMinimum: EdgeInsets.only(
+                top: liquidHeaderClearance,
+                bottom: 16,
+              ),
+            ),
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: [
+              _buildUserInfo(theme, secondary),
+              _buildActions(secondary),
+              ..._buildMineCards(theme, secondary),
+            ],
+          ),
         ),
-        Expanded(
-          child: Material(
-            type: .transparency,
-            child: refreshIndicator(
-              onRefresh: controller.onRefresh,
-              child: onBuild(
-                ListView(
-                  padding: const .only(bottom: 100),
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  children: [
-                    _buildUserInfo(theme, secondary),
-                    _buildActions(secondary),
-                    ..._buildMineCards(theme, secondary),
-                  ],
+      ),
+    );
+
+    if (useLiquidGlass) {
+      final parentInsets = MainChromeInsets.of(context);
+      list = MainChromeInsets(
+        insets: MainChromeInsets.merge(
+          parentInsets,
+          EdgeInsets.only(top: liquidHeaderClearance),
+        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            list,
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: PiliGlassHeader(
+                primary: statusBarInset > 0,
+                margin: const EdgeInsets.fromLTRB(10, 5, 10, 3),
+                child: SizedBox(
+                  height: 50,
+                  child: _buildHeaderActions,
                 ),
               ),
             ),
-          ),
+          ],
         ),
-      ],
+      );
+    } else {
+      list = Column(
+        children: [
+          Padding(
+            padding: const .symmetric(vertical: 10),
+            child: _buildHeaderActions,
+          ),
+          Expanded(child: list),
+        ],
+      );
+    }
+
+    return MainChromeSafeArea(
+      child: list,
     );
   }
 

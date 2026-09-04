@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:PiliPlus/build_config.dart';
@@ -14,8 +15,12 @@ import 'package:material_ui/material_ui.dart';
 abstract final class PiliGlass {
   static const double navigationHeight = 68;
   static const double navigationGap = 10;
+  static const double navigationEdgeExtent = 34;
   static const double railGap = 8;
+  static const double navigationRailWidth = 80;
+  static const double navigationDrawerWidth = 130;
   static const double appBarVerticalMargin = 5;
+  static const double appBarEdgeExtent = 30;
 
   /// Keep grouped lenses on the package's in-shader blur path.
   ///
@@ -39,15 +44,44 @@ abstract final class PiliGlass {
       navigationGap +
       MediaQuery.viewPaddingOf(context).bottom;
 
+  /// The system-status-bar area exposed by the Liquid main shell.
+  ///
+  /// A zero value means an ancestor still reserves that area conventionally.
+  static double mainStatusBarInset(BuildContext context) =>
+      enabled ? MainChromeInsets.of(context).top : 0;
+
+  /// Routed pages are always primary. A main-tab page becomes primary only
+  /// when the Liquid shell lets it draw through the system status bar.
+  static bool primaryForMainTab(
+    BuildContext context, {
+    required bool isMainTab,
+  }) => !isMainTab || mainStatusBarInset(context) > 0;
+
+  static double railClearance(
+    BuildContext context, {
+    required bool drawer,
+  }) =>
+      (drawer ? navigationDrawerWidth : navigationRailWidth) +
+      MediaQuery.viewPaddingOf(context).left +
+      railGap * 2;
+
   static double appBarClearance(
     BuildContext context, {
     double bottomHeight = 0,
     bool primary = true,
+    double toolbarHeight = kToolbarHeight,
   }) =>
       (primary ? MediaQuery.viewPaddingOf(context).top : 0) +
-      kToolbarHeight +
+      toolbarHeight +
       bottomHeight +
       appBarVerticalMargin;
+
+  static bool reduceMotion(BuildContext context) =>
+      MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+
+  static Duration motionDuration(BuildContext context) => reduceMotion(context)
+      ? Duration.zero
+      : PiliGlassTheme.of(context).motionDuration;
 
   static LiquidGlassStyle styleFor(
     BuildContext context, {
@@ -81,6 +115,41 @@ abstract final class PiliGlass {
         distortionWidth: tokens.distortionWidth,
         chromaticAberration: tokens.chromaticAberration,
       ),
+    );
+  }
+}
+
+/// A soft transition between floating chrome and scrolling content.
+///
+/// The package type stays inside this adapter file, and the current-style
+/// branch creates neither a backdrop filter nor a shader node.
+enum PiliGlassEdge { top, bottom }
+
+class PiliGlassScrollEdge extends StatelessWidget {
+  const PiliGlassScrollEdge({
+    super.key,
+    required this.edge,
+    this.height,
+  });
+
+  final PiliGlassEdge edge;
+  final double? height;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!PiliGlass.enabled) return const SizedBox.shrink();
+    final tokens = PiliGlassTheme.of(context);
+    return LiquidGlassScrollEdge(
+      edge: switch (edge) {
+        PiliGlassEdge.top => LiquidGlassEdge.top,
+        PiliGlassEdge.bottom => LiquidGlassEdge.bottom,
+      },
+      height: height,
+      blur: tokens.blurSigma,
+      color: tokens.tint.withValues(alpha: tokens.tint.a * 0.55),
+      style: LiquidGlassScrollEdgeStyle.soft,
+      curve: Curves.easeOutCubic,
+      blurCurve: Curves.easeInOutCubic,
     );
   }
 }
@@ -138,19 +207,42 @@ class PiliGlassHeader extends StatelessWidget {
     this.currentChild,
     this.margin = const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
     this.radius = 26,
+    this.primary = false,
+    this.showScrollEdge = true,
+    this.scrollEdgeExtent = PiliGlass.appBarEdgeExtent,
   });
 
   final Widget child;
   final Widget? currentChild;
   final EdgeInsetsGeometry margin;
   final double radius;
+  final bool primary;
+  final bool showScrollEdge;
+  final double scrollEdgeExtent;
 
   @override
   Widget build(BuildContext context) {
     if (!PiliGlass.enabled) return currentChild ?? child;
-    return Padding(
-      padding: margin,
-      child: PiliGlassSurface(radius: radius, child: child),
+    final topInset = primary ? MediaQuery.viewPaddingOf(context).top : 0.0;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        if (showScrollEdge)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: -scrollEdgeExtent,
+            child: const PiliGlassScrollEdge(edge: PiliGlassEdge.top),
+          ),
+        Padding(
+          padding: EdgeInsets.only(top: topInset),
+          child: Padding(
+            padding: margin,
+            child: PiliGlassSurface(radius: radius, child: child),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -296,8 +388,14 @@ class PiliGlassAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.actions,
     this.current,
     this.primary = true,
+    this.centerTitle = false,
+    this.toolbarHeight = kToolbarHeight,
+    this.titleSpacing,
+    this.leadingWidth,
+    this.automaticallyImplyLeading = true,
     this.bottom,
     this.bottomHeight = 0,
+    this.showScrollEdge = true,
   });
 
   final Widget title;
@@ -305,11 +403,17 @@ class PiliGlassAppBar extends StatelessWidget implements PreferredSizeWidget {
   final List<Widget>? actions;
   final PreferredSizeWidget? current;
   final bool primary;
+  final bool centerTitle;
+  final double toolbarHeight;
+  final double? titleSpacing;
+  final double? leadingWidth;
+  final bool automaticallyImplyLeading;
   final Widget? bottom;
   final double bottomHeight;
+  final bool showScrollEdge;
 
   @override
-  Size get preferredSize => Size.fromHeight(kToolbarHeight + bottomHeight);
+  Size get preferredSize => Size.fromHeight(toolbarHeight + bottomHeight);
 
   @override
   Widget build(BuildContext context) {
@@ -317,6 +421,11 @@ class PiliGlassAppBar extends StatelessWidget implements PreferredSizeWidget {
       return current ??
           AppBar(
             primary: primary,
+            centerTitle: centerTitle,
+            toolbarHeight: toolbarHeight,
+            titleSpacing: titleSpacing,
+            leadingWidth: leadingWidth,
+            automaticallyImplyLeading: automaticallyImplyLeading,
             title: title,
             leading: leading,
             actions: actions,
@@ -330,64 +439,162 @@ class PiliGlassAppBar extends StatelessWidget implements PreferredSizeWidget {
     }
     final topInset = primary ? MediaQuery.viewPaddingOf(context).top : 0.0;
     final canPop = Navigator.maybeOf(context)?.canPop() ?? false;
-    final effectiveLeading = leading ?? (canPop ? const BackButton() : null);
+    final effectiveLeading =
+        leading ??
+        (automaticallyImplyLeading && canPop ? const BackButton() : null);
     final titleStyle =
         Theme.of(context).appBarTheme.titleTextStyle ??
         Theme.of(context).textTheme.titleMedium ??
         const TextStyle(fontSize: 16);
-    final foreground = ColorScheme.of(context).onSurface;
+    final foreground = PiliGlassTheme.of(context).foreground;
+    final height =
+        topInset + preferredSize.height + PiliGlass.appBarVerticalMargin;
 
     return SizedBox(
-      height: topInset + preferredSize.height + PiliGlass.appBarVerticalMargin,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(8, topInset + 2, 8, 3),
-        child: PiliGlassSurface(
-          radius: 28,
-          child: Material(
-            type: MaterialType.transparency,
-            child: IconTheme(
-              data: IconThemeData(color: foreground),
-              child: Column(
-                children: [
-                  SizedBox(
-                    height: kToolbarHeight,
-                    child: NavigationToolbar(
-                      leading: effectiveLeading == null
-                          ? null
-                          : SizedBox(
-                              width: kToolbarHeight,
-                              child: Center(child: effectiveLeading),
-                            ),
-                      middle: Semantics(
-                        header: true,
-                        child: DefaultTextStyle(
-                          style: titleStyle.copyWith(color: foreground),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          child: title,
-                        ),
-                      ),
-                      trailing: actions == null || actions!.isEmpty
-                          ? null
-                          : Padding(
-                              padding: const EdgeInsets.only(right: 4),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: actions!,
+      height: height,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          if (showScrollEdge)
+            const Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              bottom: -PiliGlass.appBarEdgeExtent,
+              child: PiliGlassScrollEdge(edge: PiliGlassEdge.top),
+            ),
+          Positioned.fill(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(8, topInset + 2, 8, 3),
+              child: PiliGlassSurface(
+                radius: 28,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: IconTheme(
+                    data: IconThemeData(color: foreground),
+                    child: Column(
+                      children: [
+                        SizedBox(
+                          height: toolbarHeight,
+                          child: NavigationToolbar(
+                            leading: effectiveLeading == null
+                                ? null
+                                : SizedBox(
+                                    width: leadingWidth ?? toolbarHeight,
+                                    child: Center(child: effectiveLeading),
+                                  ),
+                            middle: Semantics(
+                              header: true,
+                              child: DefaultTextStyle(
+                                style: titleStyle.copyWith(color: foreground),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                child: title,
                               ),
                             ),
-                      centerMiddle: false,
-                      middleSpacing: NavigationToolbar.kMiddleSpacing,
+                            trailing: actions == null || actions!.isEmpty
+                                ? null
+                                : Padding(
+                                    padding: const EdgeInsets.only(right: 4),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: actions!,
+                                    ),
+                                  ),
+                            centerMiddle: centerTitle,
+                            middleSpacing:
+                                titleSpacing ??
+                                NavigationToolbar.kMiddleSpacing,
+                          ),
+                        ),
+                        if (bottom case final bottom?)
+                          SizedBox(height: bottomHeight, child: bottom),
+                      ],
                     ),
                   ),
-                  if (bottom case final bottom?)
-                    SizedBox(height: bottomHeight, child: bottom),
-                ],
+                ),
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A title/selection-state template that swaps content inside one lens.
+class PiliGlassSelectableAppBar extends StatelessWidget
+    implements PreferredSizeWidget {
+  const PiliGlassSelectableAppBar({
+    super.key,
+    required this.selecting,
+    required this.title,
+    required this.selectionTitle,
+    required this.onCancel,
+    required this.onSelectAll,
+    required this.onRemove,
+    this.actions,
+    this.selectionActions,
+    this.current,
+    this.primary = true,
+    this.titleSpacing,
+    this.bottom,
+    this.bottomHeight = 0,
+  });
+
+  final bool selecting;
+  final Widget title;
+  final Widget selectionTitle;
+  final VoidCallback onCancel;
+  final VoidCallback onSelectAll;
+  final VoidCallback onRemove;
+  final List<Widget>? actions;
+  final List<Widget>? selectionActions;
+  final PreferredSizeWidget? current;
+  final bool primary;
+  final double? titleSpacing;
+  final Widget? bottom;
+  final double bottomHeight;
+
+  @override
+  Size get preferredSize => Size.fromHeight(kToolbarHeight + bottomHeight);
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = TextButton.styleFrom(visualDensity: VisualDensity.compact);
+    final selectionButtons = <Widget>[
+      TextButton(
+        style: compact,
+        onPressed: onSelectAll,
+        child: const Text('全选'),
+      ),
+      ...?selectionActions,
+      TextButton(
+        style: compact,
+        onPressed: onRemove,
+        child: Text(
+          '移除',
+          style: TextStyle(color: ColorScheme.of(context).error),
         ),
       ),
+      const SizedBox(width: 6),
+    ];
+
+    return PiliGlassAppBar(
+      current: current,
+      primary: primary,
+      titleSpacing: titleSpacing,
+      leading: selecting
+          ? IconButton(
+              tooltip: '取消',
+              onPressed: onCancel,
+              icon: const Icon(Icons.close_outlined),
+            )
+          : null,
+      title: selecting ? selectionTitle : title,
+      actions: selecting ? selectionButtons : actions,
+      bottom: bottom,
+      bottomHeight: bottomHeight,
     );
   }
 }
@@ -405,9 +612,76 @@ class MainChromeInsets extends InheritedWidget {
       context.dependOnInheritedWidgetOfExactType<MainChromeInsets>()?.insets ??
       EdgeInsets.zero;
 
+  static EdgeInsets merge(EdgeInsets first, EdgeInsets second) =>
+      EdgeInsets.fromLTRB(
+        math.max(first.left, second.left),
+        math.max(first.top, second.top),
+        math.max(first.right, second.right),
+        math.max(first.bottom, second.bottom),
+      );
+
+  static EdgeInsets resolve(
+    BuildContext context, {
+    EdgeInsets minimum = EdgeInsets.zero,
+  }) => merge(of(context), minimum);
+
+  /// Keeps the current branch byte-for-byte compatible while allowing the
+  /// Liquid branch to inherit floating chrome clearances.
+  static EdgeInsets resolveScrollPadding(
+    BuildContext context, {
+    required EdgeInsets current,
+    EdgeInsets liquidMinimum = EdgeInsets.zero,
+    bool includeHorizontal = false,
+  }) {
+    if (!PiliGlass.enabled) return current;
+    final bottomSafe = MediaQuery.viewPaddingOf(context).bottom;
+    final inherited = of(context);
+    final chrome = EdgeInsets.fromLTRB(
+      includeHorizontal ? inherited.left : 0,
+      inherited.top,
+      includeHorizontal ? inherited.right : 0,
+      inherited.bottom,
+    );
+    return merge(
+      chrome,
+      merge(liquidMinimum, EdgeInsets.only(bottom: bottomSafe)),
+    );
+  }
+
   @override
   bool updateShouldNotify(MainChromeInsets oldWidget) =>
       oldWidget.insets != insets;
+}
+
+/// Reserves only interactive page content from floating main chrome. The
+/// page material itself remains full-size underneath the rail.
+class MainChromeSafeArea extends StatelessWidget {
+  const MainChromeSafeArea({
+    super.key,
+    required this.child,
+    this.left = true,
+    this.right = true,
+  });
+
+  final Widget child;
+  final bool left;
+  final bool right;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!PiliGlass.enabled) return child;
+    final insets = MainChromeInsets.of(context);
+    if ((!left || insets.left == 0) && (!right || insets.right == 0)) {
+      return child;
+    }
+    return Padding(
+      padding: EdgeInsets.only(
+        left: left ? insets.left : 0,
+        right: right ? insets.right : 0,
+      ),
+      child: child,
+    );
+  }
 }
 
 abstract final class PiliGlassSupport {

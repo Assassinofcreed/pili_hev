@@ -2,6 +2,7 @@ import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/fav/fav_note/list.dart';
 import 'package:PiliPlus/pages/fav/note/controller.dart';
@@ -48,7 +49,11 @@ class _FavNoteChildPageState extends State<FavNoteChildPage>
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverPadding(
-              padding: EdgeInsets.only(bottom: padding.bottom + 100),
+              padding: MainChromeInsets.resolveScrollPadding(
+                context,
+                current: EdgeInsets.only(bottom: padding.bottom + 100),
+                liquidMinimum: const EdgeInsets.only(bottom: 16),
+              ),
               sliver: Obx(
                 () => _buildBody(_favNoteController.loadingState.value),
               ),

@@ -30,9 +30,6 @@ import 'package:tray_manager/tray_manager.dart';
 import 'package:win32/win32.dart' as kernel32;
 import 'package:window_manager/window_manager.dart';
 
-const _navigationRailWidth = 80.0;
-const _tabletNavigationDrawerWidth = 130.0;
-
 class MainApp extends StatefulWidget {
   const MainApp({super.key});
 
@@ -429,9 +426,9 @@ class _MainAppState extends PopScopeState<MainApp>
           return Obx(
             () => AnimatedSlide(
               curve: Curves.easeInOutCubicEmphasized,
-              duration: Duration(
-                milliseconds: PiliGlass.enabled ? 260 : 500,
-              ),
+              duration: PiliGlass.enabled
+                  ? PiliGlass.motionDuration(context)
+                  : const Duration(milliseconds: 500),
               offset: Offset(
                 0,
                 showBottomBar.value
@@ -464,7 +461,7 @@ class _MainAppState extends PopScopeState<MainApp>
             removeRight: true,
             child: DrawerTheme(
               data: DrawerThemeData(
-                width: _tabletNavigationDrawerWidth + _padding.left,
+                width: PiliGlass.navigationDrawerWidth + _padding.left,
               ),
               child: Obx(
                 () => NavigationDrawer(
@@ -497,10 +494,10 @@ class _MainAppState extends PopScopeState<MainApp>
         );
       }
       return SizedBox(
-        width: _navigationRailWidth,
+        width: PiliGlass.navigationRailWidth,
         child: Obx(
           () => NavigationRail(
-            minWidth: _navigationRailWidth,
+            minWidth: PiliGlass.navigationRailWidth,
             groupAlignment: 0.5,
             labelType: .selected,
             leading: userAndSearchVertical(),
@@ -521,7 +518,7 @@ class _MainAppState extends PopScopeState<MainApp>
       );
     }
     return Container(
-      width: _navigationRailWidth,
+      width: PiliGlass.navigationRailWidth,
       margin: .only(top: 12 + _padding.top, left: _padding.left),
       child: userAndSearchVertical(),
     );
@@ -559,7 +556,7 @@ class _MainAppState extends PopScopeState<MainApp>
         );
       }
       padding = .only(
-        top: _padding.top,
+        top: useLiquidGlass ? 0 : _padding.top,
         left: _padding.left,
         right: _padding.right,
       );
@@ -583,27 +580,40 @@ class _MainAppState extends PopScopeState<MainApp>
     final chromeInsets = useLiquidGlass
         ? _mainController.useBottomNav
               ? EdgeInsets.only(
+                  top: _padding.top,
                   bottom: PiliGlass.navigationClearance(context),
                 )
               : EdgeInsets.only(
-                  left:
-                      (_mainController.horizontalScreen ||
-                              (context.isTablet && _mainController.optTabletNav)
-                          ? _tabletNavigationDrawerWidth
-                          : _navigationRailWidth) +
-                      _padding.left +
-                      PiliGlass.railGap,
+                  left: PiliGlass.railClearance(
+                    context,
+                    drawer:
+                        _mainController.horizontalScreen ||
+                        (context.isTablet && _mainController.optTabletNav),
+                  ),
                 )
         : EdgeInsets.zero;
     child = MainChromeInsets(
       insets: chromeInsets,
-      child: chromeInsets.left > 0
-          ? Padding(
-              padding: EdgeInsets.only(left: chromeInsets.left),
-              child: child,
-            )
-          : child,
+      child: child,
     );
+
+    if (useLiquidGlass && bottomNav != null) {
+      child = Stack(
+        fit: StackFit.expand,
+        children: [
+          child,
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height:
+                PiliGlass.navigationClearance(context) +
+                PiliGlass.navigationEdgeExtent,
+            child: const PiliGlassScrollEdge(edge: PiliGlassEdge.bottom),
+          ),
+        ],
+      );
+    }
 
     child = Material(
       child: MainLayout(

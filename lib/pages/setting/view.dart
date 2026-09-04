@@ -111,7 +111,10 @@ class _SettingPageState extends State<SettingPage> {
         bottomHeight: useLiquidGlass ? _liquidSearchHeight : 0,
       ),
       body: MainChromeInsets(
-        insets: EdgeInsets.only(top: topClearance),
+        insets: MainChromeInsets.merge(
+          MainChromeInsets.of(context),
+          EdgeInsets.only(top: topClearance),
+        ),
         child: ViewSafeArea(
           child: _isPortrait
               ? _buildList(theme, topClearance: topClearance)

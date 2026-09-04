@@ -1,6 +1,7 @@
 import 'package:PiliPlus/common/widgets/appbar/appbar.dart';
 import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
 import 'package:PiliPlus/common/widgets/gesture/horizontal_drag_gesture_recognizer.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart'
     show tabBarScrollPhysics;
@@ -92,6 +93,28 @@ class _LaterPageState extends State<LaterPage>
     return Obx(
       () {
         final enableMultiSelect = _baseCtr.enableMultiSelect.value;
+        final useLiquidGlass = PiliGlass.enabled;
+        final appBarPrimary = PiliGlass.primaryForMainTab(
+          context,
+          isMainTab: widget.isMainTab,
+        );
+        final tabBar = _buildTabBar(enableMultiSelect);
+        final topClearance = useLiquidGlass
+            ? PiliGlass.appBarClearance(
+                context,
+                primary: appBarPrimary,
+                bottomHeight: kTextTabBarHeight,
+              )
+            : 0.0;
+        final pages = TabBarView(
+          physics: enableMultiSelect
+              ? const NeverScrollableScrollPhysics()
+              : tabBarScrollPhysics,
+          controller: _tabController,
+          horizontalDragGestureRecognizer:
+              CustomHorizontalDragGestureRecognizer.new,
+          children: LaterViewType.values.map((item) => item.page).toList(),
+        );
         return popScope(
           canPop: !enableMultiSelect,
           onPopInvokedWithResult: (didPop, result) {
@@ -100,206 +123,232 @@ class _LaterPageState extends State<LaterPage>
             }
           },
           child: SimpleScaffold(
-            appBar: _buildAppbar(enableMultiSelect),
-            body: ViewSafeArea(
-              child: Column(
-                children: [
-                  TabBar(
-                    // isScrollable: true,
-                    // tabAlignment: TabAlignment.start,
-                    controller: _tabController,
-                    tabs: LaterViewType.values.map((item) {
-                      final count = _baseCtr.counts[item.index];
-                      return Tab(
-                        text: '${item.title}${count != -1 ? '($count)' : ''}',
-                      );
-                    }).toList(),
-                    onTap: (_) {
-                      if (!_tabController.indexIsChanging) {
-                        currCtr().scrollController.animToTop();
-                      } else if (enableMultiSelect) {
-                        currCtr(_tabController.previousIndex).handleSelect();
-                      }
-                    },
-                  ),
-                  Expanded(
-                    child: TabBarView(
-                      physics: enableMultiSelect
-                          ? const NeverScrollableScrollPhysics()
-                          : tabBarScrollPhysics,
-                      controller: _tabController,
-                      horizontalDragGestureRecognizer:
-                          CustomHorizontalDragGestureRecognizer.new,
-                      children: LaterViewType.values
-                          .map((item) => item.page)
-                          .toList(),
+            extendBodyBehindAppBar: useLiquidGlass,
+            appBar: _buildAppbar(
+              enableMultiSelect,
+              tabBar,
+              appBarPrimary: appBarPrimary,
+            ),
+            body: useLiquidGlass
+                ? MainChromeInsets(
+                    insets: MainChromeInsets.merge(
+                      MainChromeInsets.of(context),
+                      EdgeInsets.only(top: topClearance),
+                    ),
+                    child: MainChromeSafeArea(child: pages),
+                  )
+                : ViewSafeArea(
+                    child: Column(
+                      children: [
+                        tabBar,
+                        Expanded(child: pages),
+                      ],
                     ),
                   ),
-                ],
-              ),
-            ),
           ),
         );
       },
     );
   }
 
-  PreferredSizeWidget _buildAppbar(bool enableMultiSelect) {
+  Widget _buildTabBar(bool enableMultiSelect) => TabBar(
+    controller: _tabController,
+    tabs: LaterViewType.values.map((item) {
+      final count = _baseCtr.counts[item.index];
+      return Tab(text: '${item.title}${count != -1 ? '($count)' : ''}');
+    }).toList(),
+    onTap: (_) {
+      if (!_tabController.indexIsChanging) {
+        currCtr().scrollController.animToTop();
+      } else if (enableMultiSelect) {
+        currCtr(_tabController.previousIndex).handleSelect();
+      }
+    },
+  );
+
+  PreferredSizeWidget _buildAppbar(
+    bool enableMultiSelect,
+    Widget tabBar, {
+    required bool appBarPrimary,
+  }) {
     final theme = Theme.of(context);
     Color color = theme.colorScheme.secondary;
     final btnStyle = TextButton.styleFrom(visualDensity: .compact);
     final textStyle = TextStyle(color: theme.colorScheme.onSurfaceVariant);
-    return MultiSelectAppBarWidget(
+    final selectionActions = [
+      TextButton(
+        style: btnStyle,
+        onPressed: () {
+          final ctr = currCtr();
+          RequestUtils.onCopyOrMove<LaterItemModel>(
+            context: context,
+            isCopy: true,
+            ctr: ctr,
+            mediaId: null,
+            mid: ctr.mid,
+          );
+        },
+        child: Text('复制', style: textStyle),
+      ),
+      TextButton(
+        style: btnStyle,
+        onPressed: () {
+          final ctr = currCtr();
+          RequestUtils.onCopyOrMove<LaterItemModel>(
+            context: context,
+            isCopy: false,
+            ctr: ctr,
+            mediaId: null,
+            mid: ctr.mid,
+          );
+        },
+        child: Text('移动', style: textStyle),
+      ),
+    ];
+    final normalActions = _buildNormalActions(color);
+    final normalAppBar = AppBar(
+      primary: !widget.isMainTab,
+      centerTitle: false,
+      titleSpacing: widget.isMainTab ? 24 : null,
+      title: const Text('稍后再看'),
+      actions: normalActions,
+    );
+    final currentAppBar = MultiSelectAppBarWidget(
       visible: enableMultiSelect,
       ctr: currCtr(),
-      actions: [
-        TextButton(
-          style: btnStyle,
-          onPressed: () {
-            final ctr = currCtr();
-            RequestUtils.onCopyOrMove<LaterItemModel>(
-              context: context,
-              isCopy: true,
-              ctr: ctr,
-              mediaId: null,
-              mid: ctr.mid,
-            );
-          },
-          child: Text('复制', style: textStyle),
-        ),
-        TextButton(
-          style: btnStyle,
-          onPressed: () {
-            final ctr = currCtr();
-            RequestUtils.onCopyOrMove<LaterItemModel>(
-              context: context,
-              isCopy: false,
-              ctr: ctr,
-              mediaId: null,
-              mid: ctr.mid,
-            );
-          },
-          child: Text('移动', style: textStyle),
-        ),
-      ],
-      child: AppBar(
-        primary: !widget.isMainTab,
-        centerTitle: false,
-        titleSpacing: widget.isMainTab ? 24 : null,
-        title: const Text('稍后再看'),
-        actions: [
-          IconButton(
-            tooltip: '搜索',
-            onPressed: () {
-              final mid = Accounts.main.mid;
-              Get.toNamed(
-                '/laterSearch',
-                arguments: {
-                  'type': 0,
-                  'mediaId': mid,
-                  'mid': mid,
-                  'title': '稍后再看',
-                  'count': _baseCtr.counts[LaterViewType.all.index],
-                },
-              );
-            },
-            icon: const Icon(Icons.search),
-          ),
-          Builder(
-            key: _sortKey,
-            builder: (context) {
-              final value = currCtr().asc.value;
-              return PopupMenuButton(
-                initialValue: value,
-                tooltip: '排序',
-                onSelected: (value) => currCtr()
-                  ..asc.value = value
-                  ..onReload(),
-                borderRadius: const .all(.circular(20)),
-                child: Padding(
-                  padding: const .symmetric(horizontal: 12, vertical: 6),
-                  child: Text.rich(
-                    style: TextStyle(fontSize: 14, height: 1, color: color),
-                    strutStyle: const StrutStyle(
-                      leading: 0,
-                      height: 1,
-                      fontSize: 14,
-                    ),
-                    TextSpan(
-                      children: [
-                        TextSpan(text: value ? '最早添加' : '最近添加'),
-                        WidgetSpan(
-                          alignment: .middle,
-                          child: Icon(
-                            size: 14,
-                            MdiIcons.unfoldMoreHorizontal,
-                            color: color,
-                          ),
-                        ),
-                      ],
-                      style: TextStyle(color: color),
-                    ),
-                  ),
-                ),
-                itemBuilder: (_) => [
-                  const PopupMenuItem(
-                    value: false,
-                    child: Text('最近添加'),
-                  ),
-                  const PopupMenuItem(
-                    value: true,
-                    child: Text('最早添加'),
-                  ),
-                ],
-              );
-            },
-          ),
-          PopupMenuButton(
-            tooltip: '清空',
-            borderRadius: const .all(.circular(20)),
-            child: Padding(
-              padding: const .symmetric(horizontal: 12, vertical: 6),
-              child: Text.rich(
-                style: TextStyle(fontSize: 14, height: 1, color: color),
-                strutStyle: const StrutStyle(
-                  leading: 0,
-                  height: 1,
-                  fontSize: 14,
-                ),
-                TextSpan(
-                  children: [
-                    const TextSpan(text: '清空'),
-                    WidgetSpan(
-                      alignment: .middle,
-                      child: Icon(
-                        size: 14,
-                        MdiIcons.unfoldMoreHorizontal,
-                        color: color,
-                      ),
-                    ),
-                  ],
-                  style: TextStyle(color: color),
-                ),
-              ),
-            ),
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                onTap: () => currCtr().toViewClear(context, 1),
-                child: const Text('清空失效'),
-              ),
-              PopupMenuItem(
-                onTap: () => currCtr().toViewClear(context, 2),
-                child: const Text('清空看完'),
-              ),
-              PopupMenuItem(
-                onTap: () => currCtr().toViewClear(context),
-                child: const Text('清空全部'),
-              ),
-            ],
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
+      actions: selectionActions,
+      child: normalAppBar,
+    );
+    return PiliGlassSelectableAppBar(
+      current: currentAppBar,
+      selecting: enableMultiSelect,
+      primary: appBarPrimary,
+      titleSpacing: widget.isMainTab ? 24 : null,
+      title: const Text('稍后再看'),
+      selectionTitle: Obx(() => Text('已选: ${currCtr().checkedCount}')),
+      onCancel: currCtr().handleSelect,
+      onSelectAll: () => currCtr().handleSelect(checked: true),
+      onRemove: () {
+        final ctr = currCtr();
+        if (ctr.checkedCount != 0) ctr.onRemove();
+      },
+      actions: normalActions,
+      selectionActions: selectionActions,
+      bottom: tabBar,
+      bottomHeight: kTextTabBarHeight,
     );
   }
+
+  List<Widget> _buildNormalActions(Color color) => [
+    IconButton(
+      tooltip: '搜索',
+      onPressed: () {
+        final mid = Accounts.main.mid;
+        Get.toNamed(
+          '/laterSearch',
+          arguments: {
+            'type': 0,
+            'mediaId': mid,
+            'mid': mid,
+            'title': '稍后再看',
+            'count': _baseCtr.counts[LaterViewType.all.index],
+          },
+        );
+      },
+      icon: const Icon(Icons.search),
+    ),
+    Builder(
+      key: _sortKey,
+      builder: (context) {
+        final value = currCtr().asc.value;
+        return PopupMenuButton(
+          initialValue: value,
+          tooltip: '排序',
+          onSelected: (value) => currCtr()
+            ..asc.value = value
+            ..onReload(),
+          borderRadius: const .all(.circular(20)),
+          child: Padding(
+            padding: const .symmetric(horizontal: 12, vertical: 6),
+            child: Text.rich(
+              style: TextStyle(fontSize: 14, height: 1, color: color),
+              strutStyle: const StrutStyle(
+                leading: 0,
+                height: 1,
+                fontSize: 14,
+              ),
+              TextSpan(
+                children: [
+                  TextSpan(text: value ? '最早添加' : '最近添加'),
+                  WidgetSpan(
+                    alignment: .middle,
+                    child: Icon(
+                      size: 14,
+                      MdiIcons.unfoldMoreHorizontal,
+                      color: color,
+                    ),
+                  ),
+                ],
+                style: TextStyle(color: color),
+              ),
+            ),
+          ),
+          itemBuilder: (_) => [
+            const PopupMenuItem(
+              value: false,
+              child: Text('最近添加'),
+            ),
+            const PopupMenuItem(
+              value: true,
+              child: Text('最早添加'),
+            ),
+          ],
+        );
+      },
+    ),
+    PopupMenuButton(
+      tooltip: '清空',
+      borderRadius: const .all(.circular(20)),
+      child: Padding(
+        padding: const .symmetric(horizontal: 12, vertical: 6),
+        child: Text.rich(
+          style: TextStyle(fontSize: 14, height: 1, color: color),
+          strutStyle: const StrutStyle(
+            leading: 0,
+            height: 1,
+            fontSize: 14,
+          ),
+          TextSpan(
+            children: [
+              const TextSpan(text: '清空'),
+              WidgetSpan(
+                alignment: .middle,
+                child: Icon(
+                  size: 14,
+                  MdiIcons.unfoldMoreHorizontal,
+                  color: color,
+                ),
+              ),
+            ],
+            style: TextStyle(color: color),
+          ),
+        ),
+      ),
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          onTap: () => currCtr().toViewClear(context, 1),
+          child: const Text('清空失效'),
+        ),
+        PopupMenuItem(
+          onTap: () => currCtr().toViewClear(context, 2),
+          child: const Text('清空看完'),
+        ),
+        PopupMenuItem(
+          onTap: () => currCtr().toViewClear(context),
+          child: const Text('清空全部'),
+        ),
+      ],
+    ),
+    const SizedBox(width: 8),
+  ];
 }

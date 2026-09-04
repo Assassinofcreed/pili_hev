@@ -6,7 +6,7 @@ class MultiSelectAppBarWidget extends StatelessWidget
     implements PreferredSizeWidget {
   final MultiSelectBase ctr;
   final bool? visible;
-  final AppBar child;
+  final PreferredSizeWidget child;
   final List<Widget>? actions;
 
   const MultiSelectAppBarWidget({
@@ -23,7 +23,7 @@ class MultiSelectAppBarWidget extends StatelessWidget
       final style = TextButton.styleFrom(visualDensity: VisualDensity.compact);
       final colorScheme = ColorScheme.of(context);
       return AppBar(
-        bottom: child.bottom,
+        bottom: child is AppBar ? (child as AppBar).bottom : null,
         leading: IconButton(
           tooltip: '取消',
           onPressed: ctr.handleSelect,
