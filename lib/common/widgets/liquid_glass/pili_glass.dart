@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -8,6 +9,7 @@ import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:flutter/gestures.dart' show kPrimaryButton, kTouchSlop;
 import 'package:get/get.dart';
 import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:material_ui/material_ui.dart';
@@ -279,7 +281,7 @@ class PiliGlassNavigationItem {
   final Widget Function(bool selected) iconBuilder;
 }
 
-class PiliGlassBottomNavigation extends StatelessWidget {
+class PiliGlassBottomNavigation extends StatefulWidget {
   const PiliGlassBottomNavigation({
     super.key,
     required this.items,
@@ -292,6 +294,108 @@ class PiliGlassBottomNavigation extends StatelessWidget {
   final ValueChanged<int> onChanged;
 
   @override
+  State<PiliGlassBottomNavigation> createState() =>
+      _PiliGlassBottomNavigationState();
+}
+
+class _PiliGlassBottomNavigationState extends State<PiliGlassBottomNavigation> {
+  static const double _itemPadding = 5;
+
+  /// `liquid_glass_easy` starts its hold-to-grab gesture after 100 ms.
+  /// A longer press belongs to that interaction and must not refresh a tab.
+  static const Duration _holdToGrabDelay = Duration(milliseconds: 100);
+
+  int? _activePointer;
+  int? _downIndex;
+  Offset? _downPosition;
+  Timer? _holdTimer;
+  bool _holdToGrabElapsed = false;
+  bool _movedBeyondTapSlop = false;
+
+  int? _indexAt(Offset position, Rect hitRect) {
+    if (!hitRect.contains(position)) return null;
+    final cellWidth = hitRect.width / widget.items.length;
+    return ((position.dx - hitRect.left) / cellWidth).floor().clamp(
+      0,
+      widget.items.length - 1,
+    );
+  }
+
+  void _handlePointerDown(PointerDownEvent event, Rect hitRect) {
+    if (_activePointer != null || event.buttons != kPrimaryButton) return;
+    final index = _indexAt(event.localPosition, hitRect);
+    if (index == null) return;
+
+    _activePointer = event.pointer;
+    _downIndex = index;
+    _downPosition = event.localPosition;
+    _holdToGrabElapsed = false;
+    _movedBeyondTapSlop = false;
+    _holdTimer = Timer(_holdToGrabDelay, () {
+      if (_activePointer == event.pointer) _holdToGrabElapsed = true;
+    });
+  }
+
+  void _handlePointerMove(PointerMoveEvent event) {
+    if (event.pointer != _activePointer || _movedBeyondTapSlop) return;
+    final downPosition = _downPosition;
+    if (downPosition != null &&
+        (event.localPosition - downPosition).distance > kTouchSlop) {
+      _movedBeyondTapSlop = true;
+    }
+  }
+
+  void _handlePointerUp(PointerUpEvent event, Rect hitRect) {
+    if (event.pointer != _activePointer) return;
+    final pointer = event.pointer;
+    final downIndex = _downIndex;
+    final upIndex = _indexAt(event.localPosition, hitRect);
+    final isQuickReselect =
+        downIndex != null &&
+        !_holdToGrabElapsed &&
+        !_movedBeyondTapSlop &&
+        upIndex == downIndex &&
+        downIndex == widget.selectedIndex;
+
+    // Keep the pointer active until the event dispatch completes. The package's
+    // Skia fallback reports a selected-item tap itself, while its Impeller path
+    // drops it. Deferring lets [_handlePackageChanged] suppress the former so
+    // both renderers expose exactly one callback through this adapter.
+    scheduleMicrotask(() {
+      if (!mounted || _activePointer != pointer) return;
+      _clearPointer();
+      if (isQuickReselect && widget.selectedIndex == downIndex) {
+        widget.onChanged(downIndex);
+      }
+    });
+  }
+
+  void _handlePointerCancel(PointerCancelEvent event) {
+    if (event.pointer == _activePointer) _clearPointer();
+  }
+
+  void _clearPointer() {
+    _activePointer = null;
+    _downIndex = null;
+    _downPosition = null;
+    _holdTimer?.cancel();
+    _holdTimer = null;
+    _holdToGrabElapsed = false;
+    _movedBeyondTapSlop = false;
+  }
+
+  void _handlePackageChanged(int index) {
+    if (index == widget.selectedIndex && _activePointer != null) return;
+    widget.onChanged(index);
+  }
+
+  @override
+  void dispose() {
+    _holdTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final tokens = PiliGlassTheme.of(context);
     final colors = ColorScheme.of(context);
@@ -299,83 +403,114 @@ class PiliGlassBottomNavigation extends StatelessWidget {
     final maxWidth = (media.size.width - media.viewPadding.horizontal - 24)
         .clamp(1.0, double.infinity);
     final minWidth = maxWidth < 220 ? maxWidth : 220.0;
-    final width = (items.length * 74.0 + 16).clamp(minWidth, maxWidth);
+    final width = (widget.items.length * 74.0 + 16).clamp(
+      minWidth,
+      maxWidth,
+    );
     final reduceMotion = media.disableAnimations;
     final barStyle = PiliGlass.styleFor(
       context,
       radius: PiliGlass.navigationHeight / 2,
     );
 
-    return LiquidGlassTabBar.withImpeller(
-      items: items
-          .map(
-            (item) => LiquidGlassTabBarItem(
-              label: item.label,
-              iconBuilder: (context, glyph) => SizedBox.square(
-                dimension: glyph.size,
-                child: IconTheme(
-                  data: IconThemeData(color: glyph.color, size: glyph.size),
-                  child: Center(child: item.iconBuilder(glyph.selected)),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final hitRect = Rect.fromLTWH(
+          (constraints.maxWidth - width) / 2 + _itemPadding,
+          constraints.maxHeight -
+              media.padding.bottom -
+              PiliGlass.navigationGap -
+              PiliGlass.navigationHeight +
+              _itemPadding,
+          width - _itemPadding * 2,
+          PiliGlass.navigationHeight - _itemPadding * 2,
+        );
+
+        return Listener(
+          onPointerDown: (event) => _handlePointerDown(event, hitRect),
+          onPointerMove: _handlePointerMove,
+          onPointerUp: (event) => _handlePointerUp(event, hitRect),
+          onPointerCancel: _handlePointerCancel,
+          child: LiquidGlassTabBar.withImpeller(
+            items: widget.items
+                .map(
+                  (item) => LiquidGlassTabBarItem(
+                    label: item.label,
+                    iconBuilder: (context, glyph) => SizedBox.square(
+                      dimension: glyph.size,
+                      child: IconTheme(
+                        data: IconThemeData(
+                          color: glyph.color,
+                          size: glyph.size,
+                        ),
+                        child: Center(
+                          child: item.iconBuilder(glyph.selected),
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+                .toList(),
+            selectedIndex: widget.selectedIndex,
+            onChanged: _handlePackageChanged,
+            width: width,
+            height: PiliGlass.navigationHeight,
+            margin: const EdgeInsets.only(bottom: PiliGlass.navigationGap),
+            itemPadding: _itemPadding,
+            style: barStyle,
+            itemStyle: LiquidGlassTabItemStyle(
+              selectedColor: colors.primary,
+              unselectedColor: tokens.mutedForeground,
+              iconSize: 22,
+              underGlassIconSize: reduceMotion ? 22 : 23,
+              labelFontSize: 10.5,
+              underGlassLabelFontSize: reduceMotion ? 10.5 : 11,
+              iconLabelGap: 2,
+            ),
+            pillStyle: LiquidGlassTabPillStyle(
+              mode: reduceMotion
+                  ? LiquidGlassPillMode.none
+                  : LiquidGlassPillMode.impellerOnly,
+              animated: !reduceMotion,
+              animationDuration: tokens.motionDuration,
+              growHeight: 6,
+              distortion: tokens.distortion,
+              distortionWidth: tokens.distortionWidth,
+              travelStiffness: 300,
+              travelDamping: 34,
+              color: tokens.selectedTint,
+              rest: LiquidGlassStyle(
+                shape: const LiquidGlassShape.continuousRoundedRectangle(
+                  cornerRadius: 24,
+                  borderWidth: 0,
+                ),
+                appearance: LiquidGlassAppearance(
+                  color: tokens.selectedTint,
+                ),
+              ),
+              glassStyle: LiquidGlassStyle(
+                shape: LiquidGlassShape.continuousRoundedRectangle(
+                  cornerRadius: 28,
+                  borderWidth: 0.7,
+                  lightColor: tokens.border,
+                ),
+                appearance: LiquidGlassAppearance(
+                  blur: LiquidGlassBlur(
+                    sigmaX: tokens.blurSigma,
+                    sigmaY: tokens.blurSigma,
+                  ),
+                  color: tokens.selectedTint.withValues(alpha: 0.12),
+                ),
+                refraction: LiquidGlassRefraction(
+                  distortion: tokens.distortion,
+                  distortionWidth: tokens.distortionWidth,
+                  chromaticAberration: tokens.chromaticAberration,
                 ),
               ),
             ),
-          )
-          .toList(),
-      selectedIndex: selectedIndex,
-      onChanged: onChanged,
-      width: width,
-      height: PiliGlass.navigationHeight,
-      margin: const EdgeInsets.only(bottom: PiliGlass.navigationGap),
-      itemPadding: 5,
-      style: barStyle,
-      itemStyle: LiquidGlassTabItemStyle(
-        selectedColor: colors.primary,
-        unselectedColor: tokens.mutedForeground,
-        iconSize: 22,
-        underGlassIconSize: reduceMotion ? 22 : 23,
-        labelFontSize: 10.5,
-        underGlassLabelFontSize: reduceMotion ? 10.5 : 11,
-        iconLabelGap: 2,
-      ),
-      pillStyle: LiquidGlassTabPillStyle(
-        mode: reduceMotion
-            ? LiquidGlassPillMode.none
-            : LiquidGlassPillMode.impellerOnly,
-        animated: !reduceMotion,
-        animationDuration: tokens.motionDuration,
-        growHeight: 6,
-        distortion: tokens.distortion,
-        distortionWidth: tokens.distortionWidth,
-        travelStiffness: 300,
-        travelDamping: 34,
-        color: tokens.selectedTint,
-        rest: LiquidGlassStyle(
-          shape: const LiquidGlassShape.continuousRoundedRectangle(
-            cornerRadius: 24,
-            borderWidth: 0,
           ),
-          appearance: LiquidGlassAppearance(color: tokens.selectedTint),
-        ),
-        glassStyle: LiquidGlassStyle(
-          shape: LiquidGlassShape.continuousRoundedRectangle(
-            cornerRadius: 28,
-            borderWidth: 0.7,
-            lightColor: tokens.border,
-          ),
-          appearance: LiquidGlassAppearance(
-            blur: LiquidGlassBlur(
-              sigmaX: tokens.blurSigma,
-              sigmaY: tokens.blurSigma,
-            ),
-            color: tokens.selectedTint.withValues(alpha: 0.12),
-          ),
-          refraction: LiquidGlassRefraction(
-            distortion: tokens.distortion,
-            distortionWidth: tokens.distortionWidth,
-            chromaticAberration: tokens.chromaticAberration,
-          ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

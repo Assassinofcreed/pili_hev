@@ -23,7 +23,6 @@ import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/update.dart';
 import 'package:collection/collection.dart';
-import 'package:easy_debounce/easy_throttle.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -75,7 +74,6 @@ class MainController extends GetxController
   late bool isPlaying = false;
 
   static const _period = 5 * 60 * 1000;
-  late int _lastSelectTime = 0;
 
   @override
   void onInit() {
@@ -324,33 +322,18 @@ class MainController extends GetxController
         _dispatchMainTabAction(currentNav, .refresh);
       }
     } else {
-      if (currentNav == NavigationBarType.fav ||
+      if (currentNav == NavigationBarType.home) {
+        homeController.animateToTop();
+        unawaited(homeController.onRefresh());
+      } else if (currentNav == NavigationBarType.dynamics) {
+        dynamicController.animateToTop();
+        unawaited(dynamicController.onRefresh());
+      } else if (currentNav == NavigationBarType.fav ||
           currentNav == NavigationBarType.toView ||
           currentNav == NavigationBarType.history) {
         _dispatchMainTabAction(currentNav, .scrollToTop);
-        return;
+        _dispatchMainTabAction(currentNav, .refresh);
       }
-      int now = DateTime.now().millisecondsSinceEpoch;
-      if (now - _lastSelectTime < 500) {
-        EasyThrottle.throttle(
-          'topOrRefresh',
-          const Duration(milliseconds: 500),
-          () {
-            if (currentNav == NavigationBarType.home) {
-              homeController.onRefresh();
-            } else if (currentNav == NavigationBarType.dynamics) {
-              dynamicController.onRefresh();
-            }
-          },
-        );
-      } else {
-        if (currentNav == NavigationBarType.home) {
-          homeController.toTopOrRefresh();
-        } else if (currentNav == NavigationBarType.dynamics) {
-          dynamicController.toTopOrRefresh();
-        }
-      }
-      _lastSelectTime = now;
     }
   }
 

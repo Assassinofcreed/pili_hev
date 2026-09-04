@@ -345,6 +345,7 @@ void main() {
   ) async {
     for (final count in <int>[2, 3, 4, 5, 6]) {
       var selected = 0;
+      final callbacks = <int>[];
       await tester.pumpWidget(
         MaterialApp(
           home: Builder(
@@ -356,7 +357,10 @@ void main() {
                 alignment: Alignment.bottomCenter,
                 child: PiliGlassBottomNavigation(
                   selectedIndex: selected,
-                  onChanged: (value) => selected = value,
+                  onChanged: (value) {
+                    selected = value;
+                    callbacks.add(value);
+                  },
                   items: List.generate(
                     count,
                     (index) => PiliGlassNavigationItem(
@@ -375,9 +379,51 @@ void main() {
       for (var index = 0; index < count; index++) {
         expect(find.text('入口$index'), findsOneWidget);
       }
+
+      await tester.tap(find.text('入口0'));
+      await tester.pump();
+      expect(callbacks, <int>[0]);
+      callbacks.clear();
+
       await tester.tap(find.text('入口${count - 1}'));
+      await tester.pump();
       expect(selected, count - 1);
+      expect(callbacks, <int>[count - 1]);
     }
+  });
+
+  testWidgets('liquid navigation keeps selected holds for pill dragging', (
+    tester,
+  ) async {
+    final callbacks = <int>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Align(
+          alignment: Alignment.bottomCenter,
+          child: PiliGlassBottomNavigation(
+            selectedIndex: 0,
+            onChanged: callbacks.add,
+            items: List.generate(
+              3,
+              (index) => PiliGlassNavigationItem(
+                label: '入口$index',
+                iconBuilder: (_) => const Icon(Icons.circle_outlined),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('入口0').first),
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+    await gesture.up();
+    await tester.pump();
+
+    expect(callbacks, isEmpty);
   });
 
   testWidgets('liquid navigation fits a window narrower than 220dp', (
