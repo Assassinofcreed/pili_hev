@@ -9,6 +9,7 @@ import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/sponsor_block_label.dart';
 import 'package:PiliPlus/common/widgets/keep_alive_wrapper.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/route_aware_mixin.dart';
 import 'package:PiliPlus/common/widgets/seamless_video_transition.dart';
 import 'package:PiliPlus/common/widgets/scaffold/mini_scaffold.dart';
@@ -734,27 +735,43 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
             },
             body: MiniScaffold(
               key: videoDetailController.childKey,
-              body: Column(
-                children: [
-                  buildTabBar(onTap: videoDetailController.animToTop),
-                  Expanded(
-                    child: tabBarView(
-                      hitTestBehavior: .translucent,
-                      controller: videoDetailController.tabCtr,
-                      children: [
-                        videoIntro(isHorizontal: false, needCtr: false),
-                        if (videoDetailController.showReply)
-                          videoReplyPanel(isNested: true),
-                        if (_shouldShowSeasonPanel) seasonPanel,
-                      ],
+              body: PiliGlassPlaybackLayout(
+                bar: buildTabBar(onTap: videoDetailController.animToTop),
+                child: tabBarView(
+                  hitTestBehavior: .translucent,
+                  controller: videoDetailController.tabCtr,
+                  children: [
+                    videoIntro(
+                      isHorizontal: false,
+                      needCtr: false,
+                      topInset: _playbackContentTopInset,
                     ),
-                  ),
-                ],
+                    if (videoDetailController.showReply)
+                      videoReplyPanel(
+                        isNested: true,
+                        topInset: _playbackContentTopInset,
+                      ),
+                    if (_shouldShowSeasonPanel)
+                      _withPlaybackTopInset(seasonPanel),
+                  ],
+                ),
               ),
             ),
           ),
         );
       },
+    );
+  }
+
+  double get _playbackContentTopInset =>
+      PiliGlass.enabled ? PiliGlass.playbackBarHeight : 0;
+
+  Widget _withPlaybackTopInset(Widget child) {
+    final topInset = _playbackContentTopInset;
+    if (topInset == 0) return child;
+    return Padding(
+      padding: EdgeInsets.only(top: topInset),
+      child: child,
     );
   }
 
@@ -1251,24 +1268,22 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           collapseHeight: false,
           child: MiniScaffold(
             key: videoDetailController.childKey,
-            body: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                buildTabBar(),
-                Expanded(
-                  child: tabBarView(
-                    controller: videoDetailController.tabCtr,
-                    children: [
-                      videoIntro(
-                        width: introWidth,
-                        height: maxHeight,
-                      ),
-                      if (videoDetailController.showReply) videoReplyPanel(),
-                      if (_shouldShowSeasonPanel) seasonPanel,
-                    ],
+            body: PiliGlassPlaybackLayout(
+              bar: buildTabBar(),
+              child: tabBarView(
+                controller: videoDetailController.tabCtr,
+                children: [
+                  videoIntro(
+                    width: introWidth,
+                    height: maxHeight,
+                    topInset: _playbackContentTopInset,
                   ),
-                ),
-              ],
+                  if (videoDetailController.showReply)
+                    videoReplyPanel(topInset: _playbackContentTopInset),
+                  if (_shouldShowSeasonPanel)
+                    _withPlaybackTopInset(seasonPanel),
+                ],
+              ),
             ),
           ),
         ),
@@ -1317,20 +1332,17 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                 collapseHeight: false,
                 child: MiniScaffold(
                   key: videoDetailController.childKey,
-                  body: Column(
-                    children: [
-                      buildTabBar(showIntro: false),
-                      Expanded(
-                        child: tabBarView(
-                          controller: videoDetailController.tabCtr,
-                          children: [
-                            if (videoDetailController.showReply)
-                              videoReplyPanel(),
-                            if (_shouldShowSeasonPanel) seasonPanel,
-                          ],
-                        ),
-                      ),
-                    ],
+                  body: PiliGlassPlaybackLayout(
+                    bar: buildTabBar(showIntro: false),
+                    child: tabBarView(
+                      controller: videoDetailController.tabCtr,
+                      children: [
+                        if (videoDetailController.showReply)
+                          videoReplyPanel(topInset: _playbackContentTopInset),
+                        if (_shouldShowSeasonPanel)
+                          _withPlaybackTopInset(seasonPanel),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -1401,41 +1413,44 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           collapseHeight: false,
           child: MiniScaffold(
             key: videoDetailController.childKey,
-            body: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                buildTabBar(
-                  introText: '相关视频',
-                  showIntro: videoDetailController.isFileSource
-                      ? true
-                      : showIntro,
-                ),
-                Expanded(
-                  child: tabBarView(
-                    controller: videoDetailController.tabCtr,
-                    children: [
-                      if (videoDetailController.isFileSource)
-                        localIntroPanel()
-                      else if (showIntro)
-                        KeepAliveWrapper(
-                          child: CustomScrollView(
-                            key: const PageStorageKey(CommonIntroController),
-                            controller:
-                                videoDetailController.effectiveIntroScrollCtr,
-                            slivers: [
-                              RelatedVideoPanel(
-                                key: videoRelatedKey,
-                                heroTag: heroTag,
+            body: PiliGlassPlaybackLayout(
+              bar: buildTabBar(
+                introText: '相关视频',
+                showIntro: videoDetailController.isFileSource
+                    ? true
+                    : showIntro,
+              ),
+              child: tabBarView(
+                controller: videoDetailController.tabCtr,
+                children: [
+                  if (videoDetailController.isFileSource)
+                    localIntroPanel(topInset: _playbackContentTopInset)
+                  else if (showIntro)
+                    KeepAliveWrapper(
+                      child: CustomScrollView(
+                        key: const PageStorageKey(CommonIntroController),
+                        controller:
+                            videoDetailController.effectiveIntroScrollCtr,
+                        slivers: [
+                          if (_playbackContentTopInset > 0)
+                            SliverToBoxAdapter(
+                              child: SizedBox(
+                                height: _playbackContentTopInset,
                               ),
-                            ],
+                            ),
+                          RelatedVideoPanel(
+                            key: videoRelatedKey,
+                            heroTag: heroTag,
                           ),
-                        ),
-                      if (videoDetailController.showReply) videoReplyPanel(),
-                      if (_shouldShowSeasonPanel) seasonPanel,
-                    ],
-                  ),
-                ),
-              ],
+                        ],
+                      ),
+                    ),
+                  if (videoDetailController.showReply)
+                    videoReplyPanel(topInset: _playbackContentTopInset),
+                  if (_shouldShowSeasonPanel)
+                    _withPlaybackTopInset(seasonPanel),
+                ],
+              ),
             ),
           ),
         ),
@@ -1502,32 +1517,33 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
             height: bottomHeight,
             child: MiniScaffold(
               key: videoDetailController.childKey,
-              body: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  buildTabBar(needIndicator: false),
-                  Expanded(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: videoIntro(
-                            width: () {
-                              double flex = 1;
-                              if (videoDetailController.showReply) flex++;
-                              if (shouldShowSeasonPanel) flex++;
-                              return maxWidth / flex;
-                            }(),
-                            height: bottomHeight,
-                          ),
-                        ),
-                        if (videoDetailController.showReply)
-                          Expanded(child: videoReplyPanel()),
-                        if (shouldShowSeasonPanel) Expanded(child: seasonPanel),
-                      ],
+              body: PiliGlassPlaybackLayout(
+                bar: buildTabBar(needIndicator: false),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: videoIntro(
+                        width: () {
+                          double flex = 1;
+                          if (videoDetailController.showReply) flex++;
+                          if (shouldShowSeasonPanel) flex++;
+                          return maxWidth / flex;
+                        }(),
+                        height: bottomHeight,
+                        topInset: _playbackContentTopInset,
+                      ),
                     ),
-                  ),
-                ],
+                    if (videoDetailController.showReply)
+                      Expanded(
+                        child: videoReplyPanel(
+                          topInset: _playbackContentTopInset,
+                        ),
+                      ),
+                    if (shouldShowSeasonPanel)
+                      Expanded(child: _withPlaybackTopInset(seasonPanel)),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1773,8 +1789,32 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       );
     }
 
+    final flag = !needIndicator || tabs.length == 1;
+
+    void onTabTap(int value) {
+      void animToTop() {
+        if (onTap != null) {
+          onTap();
+          return;
+        }
+        String text = tabs[value];
+        if (videoDetailController.isFileSource ||
+            text == '简介' ||
+            text == '相关视频') {
+          videoDetailController.introScrollCtr?.animToTop();
+        } else if (text.startsWith('评论')) {
+          _videoReplyController.animateToTop();
+        }
+      }
+
+      if (flag) {
+        animToTop();
+      } else if (!videoDetailController.tabCtr.indexIsChanging) {
+        animToTop();
+      }
+    }
+
     Widget tabBar() {
-      final flag = !needIndicator || tabs.length == 1;
       return TabBar(
         padding: .zero,
         dividerHeight: 0,
@@ -1786,28 +1826,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         labelStyle:
             TabBarTheme.of(context).labelStyle?.copyWith(fontSize: 13) ??
             const TextStyle(fontSize: 13),
-        onTap: (value) {
-          void animToTop() {
-            if (onTap != null) {
-              onTap();
-              return;
-            }
-            String text = tabs[value];
-            if (videoDetailController.isFileSource ||
-                text == '简介' ||
-                text == '相关视频') {
-              videoDetailController.introScrollCtr?.animToTop();
-            } else if (text.startsWith('评论')) {
-              _videoReplyController.animateToTop();
-            }
-          }
-
-          if (flag) {
-            animToTop();
-          } else if (!videoDetailController.tabCtr.indexIsChanging) {
-            animToTop();
-          }
-        },
+        onTap: onTabTap,
         tabs: tabs.map((text) {
           if (text == '评论') {
             return Obx(() {
@@ -1829,7 +1848,104 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       );
     }
 
-    return DecoratedBox(
+    Widget leftTabs({required bool liquid}) {
+      if (tabs.isEmpty) return const Spacer();
+
+      final currentTabBar = tabBar();
+      Widget current = currentTabBar;
+      if (liquid && !flag) {
+        Widget buildLiquid(List<String> labels) => PiliGlassTabBar(
+          controller: videoDetailController.tabCtr,
+          labels: labels,
+          current: currentTabBar,
+          onTap: onTabTap,
+          height: PiliGlass.playbackBarHeight,
+          labelStyle:
+              TabBarTheme.of(context).labelStyle?.copyWith(fontSize: 13) ??
+              const TextStyle(fontSize: 13),
+        );
+
+        if (tabs.contains('评论')) {
+          current = Obx(() {
+            final count = _videoReplyController.count.value;
+            return buildLiquid(
+              tabs
+                  .map(
+                    (text) => text == '评论'
+                        ? '评论${count == -1 ? '' : ' ${NumUtils.numFormat(count)}'}'
+                        : text,
+                  )
+                  .toList(),
+            );
+          });
+        } else {
+          current = buildLiquid(tabs);
+        }
+      }
+
+      return Expanded(
+        child: Align(
+          alignment: .centerLeft,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: 96.0 * tabs.length),
+            child: current,
+          ),
+        ),
+      );
+    }
+
+    Widget barContent({required bool liquid}) => Row(
+      children: [
+        leftTabs(liquid: liquid),
+        SizedBox(
+          height: 32,
+          child: TextButton(
+            style: const ButtonStyle(
+              padding: WidgetStatePropertyAll(.zero),
+            ),
+            onPressed: videoDetailController.showShootDanmakuSheet,
+            child: Text(
+              '发弹幕',
+              style: TextStyle(
+                fontSize: 12,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ),
+        SizedBox.square(
+          dimension: 38,
+          child: Obx(
+            () {
+              final ctr = videoDetailController.plPlayerController;
+              final enableShowDanmaku = ctr.enableShowDanmaku.value;
+              return IconButton(
+                onPressed: () {
+                  final newVal = !enableShowDanmaku;
+                  ctr.enableShowDanmaku.value = newVal;
+                  if (!ctr.tempPlayerConf) {
+                    GStorage.setting.put(
+                      SettingBoxKey.enableShowDanmaku,
+                      newVal,
+                    );
+                  }
+                },
+                icon: Icon(
+                  size: 22,
+                  enableShowDanmaku ? CustomIcons.dm_on : CustomIcons.dm_off,
+                  color: enableShowDanmaku
+                      ? colorScheme.secondary
+                      : colorScheme.outline,
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(width: 14),
+      ],
+    );
+
+    final currentBar = DecoratedBox(
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(
@@ -1838,71 +1954,14 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         ),
       ),
       child: SizedBox(
-        height: 45,
-        child: Row(
-          children: [
-            if (tabs.isEmpty)
-              const Spacer()
-            else
-              Expanded(
-                child: Align(
-                  alignment: .centerLeft,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: 96.0 * tabs.length),
-                    child: tabBar(),
-                  ),
-                ),
-              ),
-            SizedBox(
-              height: 32,
-              child: TextButton(
-                style: const ButtonStyle(
-                  padding: WidgetStatePropertyAll(.zero),
-                ),
-                onPressed: videoDetailController.showShootDanmakuSheet,
-                child: Text(
-                  '发弹幕',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-            SizedBox.square(
-              dimension: 38,
-              child: Obx(
-                () {
-                  final ctr = videoDetailController.plPlayerController;
-                  final enableShowDanmaku = ctr.enableShowDanmaku.value;
-                  return IconButton(
-                    onPressed: () {
-                      final newVal = !enableShowDanmaku;
-                      ctr.enableShowDanmaku.value = newVal;
-                      if (!ctr.tempPlayerConf) {
-                        GStorage.setting.put(
-                          SettingBoxKey.enableShowDanmaku,
-                          newVal,
-                        );
-                      }
-                    },
-                    icon: Icon(
-                      size: 22,
-                      enableShowDanmaku
-                          ? CustomIcons.dm_on
-                          : CustomIcons.dm_off,
-                      color: enableShowDanmaku
-                          ? colorScheme.secondary
-                          : colorScheme.outline,
-                    ),
-                  );
-                },
-              ),
-            ),
-            const SizedBox(width: 14),
-          ],
-        ),
+        height: PiliGlass.playbackBarHeight,
+        child: barContent(liquid: false),
       ),
+    );
+
+    return PiliGlassPlaybackBar(
+      currentChild: currentBar,
+      child: barContent(liquid: true),
     );
   }
 
@@ -2141,6 +2200,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   Widget localIntroPanel({
     bool needCtr = true,
+    double topInset = 0,
   }) {
     return CustomScrollView(
       controller: needCtr
@@ -2149,6 +2209,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       physics: !needCtr ? platformAlwaysClampingPhysics : null,
       key: const PageStorageKey(CommonIntroController),
       slivers: [
+        if (topInset > 0) SliverToBoxAdapter(child: SizedBox(height: topInset)),
         SliverPadding(
           padding: EdgeInsets.only(top: 7, bottom: padding.bottom + 100),
           sliver: LocalIntroPanel(
@@ -2166,12 +2227,13 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     bool? isHorizontal,
     bool needRelated = true,
     bool needCtr = true,
+    double topInset = 0,
   }) {
     if (seamlessTransitionTag != null && !_seamlessDeferredContentReady) {
       return const SizedBox.expand();
     }
     if (videoDetailController.isFileSource) {
-      return localIntroPanel(needCtr: needCtr);
+      return localIntroPanel(needCtr: needCtr, topInset: topInset);
     }
 
     Widget child = CustomScrollView(
@@ -2181,6 +2243,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           : null,
       physics: !needCtr ? platformAlwaysClampingPhysics : null,
       slivers: [
+        if (topInset > 0) SliverToBoxAdapter(child: SizedBox(height: topInset)),
         if (videoDetailController.isUgc) ...[
           UgcIntroPanel(
             key: videoIntroKey,
@@ -2239,29 +2302,25 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
             child: InkWell(
               onTap: () => videoDetailController.showMediaListPanel(context),
               borderRadius: const .all(.circular(14)),
-              child: Container(
-                height: 54,
-                padding: const .symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  color: colorScheme.secondaryContainer.withValues(alpha: 0.95),
-                  borderRadius: const .all(.circular(14)),
-                ),
-                child: Row(
-                  spacing: 10,
-                  children: [
-                    const Icon(Icons.playlist_play, size: 24),
-                    Expanded(
-                      child: Text(
-                        videoDetailController.watchLaterTitle,
-                        style: TextStyle(
-                          color: colorScheme.onSecondaryContainer,
-                          fontWeight: .bold,
-                          letterSpacing: 0.2,
-                        ),
-                      ),
+              child: PiliGlassNavigationSurface(
+                radius: 14,
+                currentChild: Container(
+                  height: 54,
+                  padding: const .symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: colorScheme.secondaryContainer.withValues(
+                      alpha: 0.95,
                     ),
-                    const Icon(Icons.keyboard_arrow_up_rounded, size: 26),
-                  ],
+                    borderRadius: const .all(.circular(14)),
+                  ),
+                  child: _buildPlaylistBarContent(),
+                ),
+                child: SizedBox(
+                  height: 54,
+                  child: Padding(
+                    padding: const .symmetric(horizontal: 16),
+                    child: _buildPlaylistBarContent(),
+                  ),
                 ),
               ),
             ),
@@ -2271,6 +2330,24 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
     return KeepAliveWrapper(child: child);
   }
+
+  Widget _buildPlaylistBarContent() => Row(
+    spacing: 10,
+    children: [
+      const Icon(Icons.playlist_play, size: 24),
+      Expanded(
+        child: Text(
+          videoDetailController.watchLaterTitle,
+          style: TextStyle(
+            color: colorScheme.onSecondaryContainer,
+            fontWeight: .bold,
+            letterSpacing: 0.2,
+          ),
+        ),
+      ),
+      const Icon(Icons.keyboard_arrow_up_rounded, size: 26),
+    ],
+  );
 
   Widget get seasonPanel {
     if (seamlessTransitionTag != null && !_seamlessDeferredContentReady) {
@@ -2373,7 +2450,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     );
   }
 
-  Widget videoReplyPanel({bool isNested = false}) {
+  Widget videoReplyPanel({bool isNested = false, double topInset = 0}) {
     if (seamlessTransitionTag != null && !_seamlessDeferredContentReady) {
       return const SizedBox.expand();
     }
@@ -2381,6 +2458,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       key: videoReplyPanelKey,
       isNested: isNested,
       heroTag: heroTag,
+      useLiquidGlass: true,
+      topInset: topInset,
     );
   }
 

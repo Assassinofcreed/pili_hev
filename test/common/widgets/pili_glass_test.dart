@@ -6,6 +6,7 @@ import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart'
 import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/main_layout.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:PiliPlus/common/widgets/sliver/sliver_floating_header.dart';
 import 'package:PiliPlus/models/common/app_visual_style.dart';
 import 'package:PiliPlus/models/common/glass_optics_profile.dart';
 import 'package:PiliPlus/models/common/liquid_glass_settings.dart';
@@ -293,6 +294,218 @@ void main() {
       ),
       findsNothing,
     );
+  });
+
+  testWidgets('playback bar keeps the legacy row when Liquid is disabled', (
+    tester,
+  ) async {
+    PiliGlass.debugEnabledOverride = false;
+    const currentKey = ValueKey('current-playback-row');
+    const liquidKey = ValueKey('liquid-playback-row');
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PiliGlassPlaybackBar(
+          currentChild: SizedBox(key: currentKey, height: 45),
+          child: SizedBox(key: liquidKey, height: 45),
+        ),
+      ),
+    );
+
+    expect(find.byKey(currentKey), findsOneWidget);
+    expect(find.byKey(liquidKey), findsNothing);
+    expect(find.byType(LiquidGlassLens), findsNothing);
+  });
+
+  testWidgets('playback chrome uses the complete home navigation material', (
+    tester,
+  ) async {
+    PiliGlass.debugEnabledOverride = true;
+    PiliGlass.debugOpticsOverride = GlassOpticsProfile.kyant;
+    PiliGlass.debugSettingsOverride = LiquidGlassSettings.strong;
+    var tapped = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              const PiliGlassPlaybackBar(
+                currentChild: SizedBox(height: 45),
+                child: SizedBox(height: 45),
+              ),
+              PiliGlassFloatingActionButton(
+                useLiquidGlass: true,
+                heroTag: null,
+                tooltip: '发表评论',
+                onPressed: () => tapped = true,
+                child: const Icon(Icons.reply),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(
+      tester.getSize(find.byType(PiliGlassPlaybackBar)).height,
+      PiliGlass.playbackBarHeight,
+    );
+    expect(
+      tester.getSize(find.byType(PiliGlassFloatingActionButton)),
+      const Size.square(PiliGlass.floatingActionButtonSize),
+    );
+    expect(find.byType(FloatingActionButton), findsNothing);
+
+    final lenses = tester
+        .widgetList<LiquidGlassLens>(find.byType(LiquidGlassLens))
+        .toList();
+    expect(lenses, hasLength(2));
+    for (final lens in lenses) {
+      final refraction =
+          lens.style.refraction.refractionType as KyantRefraction;
+      expect(lens.style.appearance.blur.sigmaX, 10);
+      expect(lens.style.appearance.blur.sigmaY, 10);
+      expect(lens.style.appearance.color.a, closeTo(0.32, 0.01));
+      expect(lens.style.appearance.saturation, 1.7);
+      expect(lens.style.appearance.shadow, isNotNull);
+      expect(refraction.refractionHeight, 32);
+      expect(refraction.refractionAmount, 36);
+      expect(refraction.depthEffect, isTrue);
+    }
+
+    await tester.tap(find.byTooltip('发表评论'));
+    expect(tapped, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('shared FAB adapter requires an explicit opt-in', (tester) async {
+    PiliGlass.debugEnabledOverride = true;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PiliGlassFloatingActionButton(
+            heroTag: null,
+            onPressed: () {},
+            child: const Icon(Icons.reply),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byType(LiquidGlassLens), findsNothing);
+    expect(
+      tester
+          .widget<FloatingActionButton>(find.byType(FloatingActionButton))
+          .backgroundColor,
+      isNull,
+    );
+  });
+
+  testWidgets('playback layout overlays Liquid chrome on real content', (
+    tester,
+  ) async {
+    PiliGlass.debugEnabledOverride = true;
+    const barKey = ValueKey('playback-bar');
+    const contentKey = ValueKey('playback-content');
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 240,
+            height: 200,
+            child: PiliGlassPlaybackLayout(
+              bar: SizedBox(key: barKey, height: 45),
+              child: ColoredBox(key: contentKey, color: Colors.blue),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.getTopLeft(find.byKey(contentKey)).dy, 0);
+    expect(tester.getSize(find.byKey(contentKey)).height, 200);
+    expect(tester.getTopLeft(find.byKey(barKey)).dy, 0);
+    expect(tester.getSize(find.byKey(barKey)).width, 240);
+  });
+
+  testWidgets('playback layout preserves the legacy vertical geometry', (
+    tester,
+  ) async {
+    PiliGlass.debugEnabledOverride = false;
+    const barKey = ValueKey('legacy-playback-bar');
+    const contentKey = ValueKey('legacy-playback-content');
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 240,
+            height: 200,
+            child: PiliGlassPlaybackLayout(
+              bar: SizedBox(key: barKey, height: 45),
+              child: ColoredBox(key: contentKey, color: Colors.blue),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.getTopLeft(find.byKey(contentKey)).dy, 45);
+    expect(tester.getSize(find.byKey(contentKey)).height, 155);
+    expect(tester.getTopLeft(find.byKey(barKey)).dy, 0);
+  });
+
+  testWidgets('floating header clips painting and hits above its top inset', (
+    tester,
+  ) async {
+    final scrollController = ScrollController();
+    var taps = 0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SizedBox(
+          width: 300,
+          height: 240,
+          child: CustomScrollView(
+            controller: scrollController,
+            slivers: [
+              SliverFloatingHeaderWidget(
+                backgroundColor: Colors.white,
+                paintClipStart: 45,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 45),
+                  child: GestureDetector(
+                    key: const ValueKey('sort-control'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => taps++,
+                    child: const SizedBox(height: 40),
+                  ),
+                ),
+              ),
+              const SliverToBoxAdapter(child: SizedBox(height: 600)),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final sortControl = find.byKey(const ValueKey('sort-control'));
+    expect(tester.getTopLeft(sortControl).dy, 45);
+    await tester.tapAt(const Offset(150, 65));
+    expect(taps, 1);
+
+    scrollController.jumpTo(40);
+    await tester.pump();
+    expect(tester.getTopLeft(sortControl).dy, 5);
+    await tester.tapAt(const Offset(150, 20));
+    expect(taps, 1);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('unified header is one finite glass surface', (tester) async {

@@ -22,6 +22,9 @@ abstract final class PiliGlass {
   static const double navigationHeight = 68;
   static const double navigationGap = 10;
   static const double navigationEdgeExtent = 34;
+  static const double playbackBarHeight = 45;
+  static const double floatingActionButtonSize = 56;
+  static const double floatingActionButtonRadius = 16;
   static const double railGap = 8;
   static const double navigationRailWidth = 80;
   static const double navigationDrawerWidth = 130;
@@ -190,6 +193,25 @@ abstract final class PiliGlass {
       ),
     );
   }
+
+  /// The complete material used by the home bottom navigation capsule.
+  ///
+  /// Playback chrome that promises to match the home bar must resolve its
+  /// optics through this entry point instead of using the scaled [control]
+  /// role. Merging the package default here also gives standalone lenses the
+  /// same effective fallback facets as [LiquidGlassTabBar].
+  static LiquidGlassStyle navigationMaterialStyle(
+    BuildContext context, {
+    required double radius,
+    LiquidGlassSettings? materialSettings,
+  }) => LiquidGlassTabBar.defaultStyle.merge(
+    styleFor(
+      context,
+      radius: radius,
+      role: PiliGlassMaterialRole.navigation,
+      materialSettings: materialSettings,
+    ),
+  );
 
   static LiquidGlassRefraction navigationPillRefraction(
     PiliGlassTheme tokens,
@@ -364,6 +386,40 @@ class PiliGlassSurface extends StatelessWidget {
   }
 }
 
+/// A standalone surface with the exact effective material of the home bottom
+/// navigation capsule. Geometry may differ, but no optical parameter is
+/// scaled or made transparent for the smaller control.
+class PiliGlassNavigationSurface extends StatelessWidget {
+  const PiliGlassNavigationSurface({
+    super.key,
+    required this.child,
+    required this.radius,
+    this.currentChild,
+    this.materialSettings,
+    this.forceEnabled = false,
+  });
+
+  final Widget child;
+  final Widget? currentChild;
+  final double radius;
+  final LiquidGlassSettings? materialSettings;
+  final bool forceEnabled;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!forceEnabled && !PiliGlass.enabled) return currentChild ?? child;
+    return LiquidGlassLens(
+      useImpellerBackdrop: true,
+      style: PiliGlass.navigationMaterialStyle(
+        context,
+        radius: radius,
+        materialSettings: materialSettings,
+      ),
+      child: child,
+    );
+  }
+}
+
 class PiliGlassGroup extends StatelessWidget {
   const PiliGlassGroup({
     super.key,
@@ -434,6 +490,153 @@ class PiliGlassHeader extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Liquid-only shell for the video page's interaction row.
+///
+/// [currentChild] remains the complete legacy implementation so disabling the
+/// Liquid visual style restores the previous layout and paint path exactly.
+class PiliGlassPlaybackBar extends StatelessWidget {
+  const PiliGlassPlaybackBar({
+    super.key,
+    required this.child,
+    required this.currentChild,
+    this.useLiquidGlass = true,
+    this.height = PiliGlass.playbackBarHeight,
+  });
+
+  final Widget child;
+  final Widget currentChild;
+  final bool useLiquidGlass;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!useLiquidGlass || !PiliGlass.enabled) return currentChild;
+    return SizedBox(
+      height: height,
+      child: PiliGlassNavigationSurface(
+        forceEnabled: true,
+        radius: height / 2,
+        child: child,
+      ),
+    );
+  }
+}
+
+/// Places the playback interaction row over the real scrolling content.
+///
+/// The Liquid branch gives [child] the complete viewport so that content can
+/// scroll behind the lens. Callers keep the first frame readable by inserting
+/// [PiliGlass.playbackBarHeight] at the start of their actual scroll content.
+/// The legacy branch preserves the original bar-above-content geometry.
+class PiliGlassPlaybackLayout extends StatelessWidget {
+  const PiliGlassPlaybackLayout({
+    super.key,
+    required this.bar,
+    required this.child,
+  });
+
+  final Widget bar;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!PiliGlass.enabled) {
+      return Column(
+        children: [
+          bar,
+          Expanded(child: child),
+        ],
+      );
+    }
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        child,
+        Positioned(top: 0, left: 0, right: 0, child: bar),
+      ],
+    );
+  }
+}
+
+/// A normal-size FAB whose solid fill is replaced by the home navigation
+/// material while keeping the legacy control's geometry and interaction.
+class PiliGlassFloatingActionButton extends StatelessWidget {
+  const PiliGlassFloatingActionButton({
+    super.key,
+    required this.onPressed,
+    required this.child,
+    this.tooltip,
+    this.heroTag,
+    this.useLiquidGlass = false,
+  });
+
+  final VoidCallback? onPressed;
+  final Widget child;
+  final String? tooltip;
+  final Object? heroTag;
+  final bool useLiquidGlass;
+
+  Widget _legacyButton() {
+    return FloatingActionButton(
+      heroTag: heroTag,
+      onPressed: onPressed,
+      tooltip: tooltip,
+      child: child,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!useLiquidGlass || !PiliGlass.enabled) {
+      return _legacyButton();
+    }
+
+    final colors = ColorScheme.of(context);
+    final fabTheme = FloatingActionButtonTheme.of(context);
+    final foregroundColor =
+        fabTheme.foregroundColor ?? colors.onPrimaryContainer;
+    final borderRadius = BorderRadius.circular(
+      PiliGlass.floatingActionButtonRadius,
+    );
+
+    Widget button = SizedBox.square(
+      dimension: PiliGlass.floatingActionButtonSize,
+      child: PiliGlassNavigationSurface(
+        forceEnabled: true,
+        radius: PiliGlass.floatingActionButtonRadius,
+        child: Material(
+          type: MaterialType.transparency,
+          shape: RoundedRectangleBorder(borderRadius: borderRadius),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onPressed,
+            borderRadius: borderRadius,
+            child: Center(
+              child: IconTheme.merge(
+                data: IconThemeData(color: foregroundColor, size: 24),
+                child: child,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (tooltip case final tooltip?) {
+      button = Tooltip(message: tooltip, child: button);
+    }
+    if (heroTag case final heroTag?) {
+      button = Hero(tag: heroTag, child: button);
+    }
+
+    return Semantics(
+      button: true,
+      enabled: onPressed != null,
+      child: button,
     );
   }
 }
@@ -786,10 +989,9 @@ class _PiliGlassBottomNavigationState extends State<PiliGlassBottomNavigation> {
     final useKyantMaterial =
         PiliGlass.opticsProfile == GlassOpticsProfile.kyant;
     final restingPillColor = PiliGlass.selectionPillColor(context);
-    final barStyle = PiliGlass.styleFor(
+    final barStyle = PiliGlass.navigationMaterialStyle(
       context,
       radius: PiliGlass.navigationHeight / 2,
-      role: PiliGlassMaterialRole.navigation,
     );
 
     return LayoutBuilder(
