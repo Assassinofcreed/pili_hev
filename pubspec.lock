@@ -1095,10 +1095,9 @@ packages:
   liquid_glass_easy:
     dependency: "direct main"
     description:
-      name: liquid_glass_easy
-      sha256: e83793e19950fd05d3cf99c068b3a3a51f9e2300e1ae4190bbe5adaec587fbd8
-      url: "https://pub.dev"
-    source: hosted
+      path: "third_party/liquid_glass_easy"
+      relative: true
+    source: path
     version: "4.2.0"
   list_counter:
     dependency: transitive

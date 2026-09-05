@@ -140,12 +140,9 @@ class _FavPageState extends State<FavPage> with SingleTickerProviderStateMixin {
     );
   }
 
-  Widget _buildTabBar() => TabBar(
-    controller: _tabController,
-    isScrollable: true,
-    tabAlignment: TabAlignment.start,
-    tabs: FavTabType.values.map((item) => Tab(text: item.title)).toList(),
-    onTap: (index) {
+  Widget _buildTabBar() {
+    final labels = FavTabType.values.map((item) => item.title).toList();
+    void onTap(int index) {
       try {
         if (!_tabController.indexIsChanging) {
           switch (FavTabType.values[index]) {
@@ -161,8 +158,21 @@ class _FavPageState extends State<FavPage> with SingleTickerProviderStateMixin {
           }
         }
       } catch (_) {}
-    },
-  );
+    }
+
+    return PiliGlassTabBar(
+      controller: _tabController,
+      labels: labels,
+      onTap: onTap,
+      current: TabBar(
+        controller: _tabController,
+        isScrollable: true,
+        tabAlignment: TabAlignment.start,
+        tabs: labels.map((label) => Tab(text: label)).toList(),
+        onTap: onTap,
+      ),
+    );
+  }
 
   List<Widget> _buildActions() => [
     Obx(

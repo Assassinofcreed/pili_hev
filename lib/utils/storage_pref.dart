@@ -11,6 +11,7 @@ import 'package:PiliPlus/models/common/dynamic/dynamic_badge_mode.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamics_type.dart';
 import 'package:PiliPlus/models/common/dynamic/up_panel_position.dart';
 import 'package:PiliPlus/models/common/follow_order_type.dart';
+import 'package:PiliPlus/models/common/liquid_glass_settings.dart';
 import 'package:PiliPlus/models/common/member/tab_type.dart';
 import 'package:PiliPlus/models/common/msg/msg_unread_type.dart';
 import 'package:PiliPlus/models/common/nav_bar_config.dart';
@@ -114,6 +115,28 @@ abstract final class Pref {
 
   static bool get useLiquidGlass =>
       BuildConfig.liquidEdition && appVisualStyle == AppVisualStyle.liquidGlass;
+
+  static LiquidGlassSettings get liquidGlassSettings =>
+      LiquidGlassSettings.fromStorage(
+        refractionHeight: _setting.get(
+          SettingBoxKey.liquidGlassRefractionHeight,
+        ),
+        refractionAmount: _setting.get(
+          SettingBoxKey.liquidGlassRefractionAmount,
+        ),
+        blurRadius: _setting.get(SettingBoxKey.liquidGlassBlurRadius),
+        tintOpacity: _setting.get(SettingBoxKey.liquidGlassTintOpacity),
+        saturation: _setting.get(SettingBoxKey.liquidGlassSaturation),
+        chromaticAberration: _setting.get(
+          SettingBoxKey.liquidGlassChromaticAberration,
+        ),
+        depthEffect: _setting.get(SettingBoxKey.liquidGlassDepthEffect),
+      );
+
+  static LiquidGlassPreset get liquidGlassPreset => LiquidGlassPreset.resolve(
+    _setting.get(SettingBoxKey.liquidGlassPreset),
+    liquidGlassSettings,
+  );
 
   static List<double> get springDescription => List<double>.from(
     _setting.get(SettingBoxKey.springDescription) ??

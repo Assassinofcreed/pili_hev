@@ -91,6 +91,16 @@ List<SettingsModel> get styleSettings => [
         setState();
       },
     ),
+  if (BuildConfig.liquidEdition)
+    NormalModel(
+      title: '液态玻璃设置',
+      leading: const Icon(Icons.tune_rounded),
+      getSubtitle: () => '当前预设：${Pref.liquidGlassPreset.label}',
+      onTap: (context, setState) async {
+        await Get.toNamed('/liquidGlassSetting');
+        setState();
+      },
+    ),
   SwitchModel(
     title: '横屏适配',
     subtitle: '启用横屏布局与逻辑，平板、折叠屏等可开启；建议全屏方向设为【不改变当前方向】',

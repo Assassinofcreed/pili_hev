@@ -156,6 +156,7 @@ class _HistoryPageState extends State<HistoryPage>
               selecting: enableMultiSelect,
               primary: appBarPrimary,
               titleSpacing: widget.isMainTab ? 24 : null,
+              automaticallyImplyLeading: !widget.isMainTab,
               title: const Text('观看记录'),
               selectionTitle: Obx(
                 () => Text('已选: ${currCtr().checkedCount}'),
@@ -224,9 +225,9 @@ class _HistoryPageState extends State<HistoryPage>
   Widget _buildTabBar(
     bool enableMultiSelect,
     List<HistoryTab> tabs,
-  ) => TabBar(
-    controller: _historyController.tabController,
-    onTap: (index) {
+  ) {
+    final labels = ['全部', ...tabs.map((item) => item.name ?? '')];
+    void onTap(int index) {
       if (!_historyController.tabController!.indexIsChanging) {
         currCtr().scrollController.animToTop();
       } else if (enableMultiSelect) {
@@ -234,17 +235,25 @@ class _HistoryPageState extends State<HistoryPage>
           _historyController.tabController!.previousIndex,
         ).handleSelect();
       }
-    },
-    tabs: [
-      const Tab(text: '全部'),
-      ...tabs.map((item) => Tab(text: item.name)),
-    ],
-  );
+    }
+
+    return PiliGlassTabBar(
+      controller: _historyController.tabController!,
+      labels: labels,
+      onTap: onTap,
+      current: TabBar(
+        controller: _historyController.tabController,
+        onTap: onTap,
+        tabs: labels.map((label) => Tab(text: label)).toList(),
+      ),
+    );
+  }
 
   AppBar get _buildAppBar => AppBar(
     primary: !widget.isMainTab,
     centerTitle: false,
     titleSpacing: widget.isMainTab ? 24 : null,
+    automaticallyImplyLeading: !widget.isMainTab,
     title: const Text('观看记录'),
     actions: [
       IconButton(

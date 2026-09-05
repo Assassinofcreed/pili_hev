@@ -5,6 +5,8 @@ import 'dart:ui' as ui;
 import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/theme/pili_glass_theme.dart';
 import 'package:PiliPlus/models/common/app_visual_style.dart';
+import 'package:PiliPlus/models/common/glass_optics_profile.dart';
+import 'package:PiliPlus/models/common/liquid_glass_settings.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -13,6 +15,8 @@ import 'package:flutter/gestures.dart' show kPrimaryButton, kTouchSlop;
 import 'package:get/get.dart';
 import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:material_ui/material_ui.dart';
+
+enum PiliGlassMaterialRole { control, panel, navigation }
 
 abstract final class PiliGlass {
   static const double navigationHeight = 68;
@@ -37,9 +41,24 @@ abstract final class PiliGlass {
   /// Test-only visual-style override. Production code leaves this null.
   static bool? debugEnabledOverride;
 
+  /// Test-only optical-profile override. Production code leaves this null.
+  static GlassOpticsProfile? debugOpticsOverride;
+
+  /// Test-only material-parameter override. Production code leaves this null.
+  static LiquidGlassSettings? debugSettingsOverride;
+
   static bool get enabled =>
       debugEnabledOverride ??
       (BuildConfig.liquidEdition && Pref.useLiquidGlass);
+
+  static GlassOpticsProfile get opticsProfile =>
+      debugOpticsOverride ??
+      (BuildConfig.liquidEdition
+          ? GlassOpticsProfile.kyant
+          : GlassOpticsProfile.current);
+
+  static LiquidGlassSettings get settings =>
+      debugSettingsOverride ?? Pref.liquidGlassSettings;
 
   static double navigationClearance(BuildContext context) =>
       navigationHeight +
@@ -88,8 +107,60 @@ abstract final class PiliGlass {
   static LiquidGlassStyle styleFor(
     BuildContext context, {
     double radius = 28,
+    PiliGlassMaterialRole role = PiliGlassMaterialRole.control,
+    LiquidGlassSettings? materialSettings,
   }) {
     final tokens = PiliGlassTheme.of(context);
+    if (opticsProfile == GlassOpticsProfile.kyant) {
+      final material = materialSettings ?? settings;
+      final isDark = ColorScheme.of(context).brightness == Brightness.dark;
+      final isControl = role == PiliGlassMaterialRole.control;
+      final blur = isControl ? material.blurRadius * 0.25 : material.blurRadius;
+      final refractionHeight = isControl
+          ? material.refractionHeight * 0.5
+          : material.refractionHeight;
+
+      return LiquidGlassStyle(
+        shape: LiquidGlassShape.roundedRectangle(
+          cornerRadius: radius,
+          borderWidth: 0.5,
+          lightColor: const Color(0x80FFFFFF),
+          lightIntensity: 1,
+          lightDirection: 45,
+          borderType: const ClassicBorder(
+            borderSoftness: 0.25,
+            shadowColor: Color(0x00FFFFFF),
+          ),
+        ),
+        appearance: LiquidGlassAppearance(
+          saturation: material.saturation,
+          blur: LiquidGlassBlur(sigmaX: blur, sigmaY: blur),
+          color: isControl
+              ? Colors.transparent
+              : isDark
+              ? const Color(
+                  0xFF121212,
+                ).withValues(alpha: material.tintOpacity)
+              : const Color(
+                  0xFFFAFAFA,
+                ).withValues(alpha: material.tintOpacity),
+          shadow: const LiquidGlassShadow(
+            blur: 24,
+            opacity: 0.1,
+            offset: Offset(0, 4),
+          ),
+        ),
+        refraction: LiquidGlassRefraction(
+          chromaticAberration: 0,
+          refractionType: KyantRefraction(
+            refractionHeight: refractionHeight,
+            refractionAmount: material.refractionAmount,
+            depthEffect: material.depthEffect,
+          ),
+        ),
+      );
+    }
+
     return LiquidGlassStyle(
       shape: LiquidGlassShape.continuousRoundedRectangle(
         cornerRadius: radius,
@@ -119,6 +190,103 @@ abstract final class PiliGlass {
       ),
     );
   }
+
+  static LiquidGlassRefraction navigationPillRefraction(
+    PiliGlassTheme tokens,
+  ) {
+    if (opticsProfile == GlassOpticsProfile.kyant) {
+      final material = settings;
+      // Kyant's selected capsule uses 10/24 of the panel refraction height and
+      // 14/24 of its refraction amount. Preserve those proportions as the
+      // global controls change.
+      return LiquidGlassRefraction(
+        chromaticAberration: material.chromaticAberration ? 1 : 0,
+        refractionType: KyantRefraction(
+          refractionHeight: material.refractionHeight * (10 / 24),
+          refractionAmount: material.refractionAmount * (14 / 24),
+          depthEffect: material.depthEffect,
+        ),
+      );
+    }
+    return LiquidGlassRefraction(
+      distortion: tokens.distortion,
+      distortionWidth: tokens.distortionWidth,
+      chromaticAberration: tokens.chromaticAberration,
+    );
+  }
+
+  static Color selectionPillColor(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    if (opticsProfile == GlassOpticsProfile.kyant) {
+      return colors.brightness == Brightness.dark
+          ? const Color(0x1AFFFFFF)
+          : const Color(0x1A000000);
+    }
+    return PiliGlassTheme.of(context).selectedTint;
+  }
+
+  static LiquidGlassStyle selectionPillRestStyle(
+    BuildContext context, {
+    required double radius,
+  }) {
+    final useKyantMaterial = opticsProfile == GlassOpticsProfile.kyant;
+    return LiquidGlassStyle(
+      shape: useKyantMaterial
+          ? LiquidGlassShape.roundedRectangle(
+              cornerRadius: radius,
+              borderWidth: 0,
+            )
+          : LiquidGlassShape.continuousRoundedRectangle(
+              cornerRadius: radius,
+              borderWidth: 0,
+            ),
+      appearance: LiquidGlassAppearance(color: selectionPillColor(context)),
+    );
+  }
+
+  static LiquidGlassStyle selectionPillGlassStyle(
+    BuildContext context, {
+    required double radius,
+  }) {
+    final tokens = PiliGlassTheme.of(context);
+    final useKyantMaterial = opticsProfile == GlassOpticsProfile.kyant;
+    return LiquidGlassStyle(
+      shape: useKyantMaterial
+          ? LiquidGlassShape.roundedRectangle(
+              cornerRadius: radius,
+              borderWidth: 0.5,
+              lightColor: const Color(0x80FFFFFF),
+              lightIntensity: 1,
+              lightDirection: 45,
+              borderType: const ClassicBorder(
+                borderSoftness: 0.25,
+                shadowColor: Color(0x00FFFFFF),
+              ),
+            )
+          : LiquidGlassShape.continuousRoundedRectangle(
+              cornerRadius: radius,
+              borderWidth: 0.7,
+              lightColor: tokens.border,
+            ),
+      appearance: useKyantMaterial
+          ? const LiquidGlassAppearance(
+              color: Color(0x08000000),
+              shadow: LiquidGlassShadow(
+                blur: 24,
+                opacity: 0.1,
+                offset: Offset(0, 4),
+              ),
+            )
+          : LiquidGlassAppearance(
+              blur: LiquidGlassBlur(
+                sigmaX: tokens.blurSigma,
+                sigmaY: tokens.blurSigma,
+              ),
+              color: tokens.selectedTint.withValues(alpha: 0.12),
+            ),
+      refraction: navigationPillRefraction(tokens),
+    );
+  }
 }
 
 /// A soft transition between floating chrome and scrolling content.
@@ -140,6 +308,12 @@ class PiliGlassScrollEdge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!PiliGlass.enabled) return const SizedBox.shrink();
+    // Kyant samples the raw shared backdrop and applies blur inside each
+    // material. Leaving PiliPlus's extra edge-blur underneath would erase the
+    // detail the lens needs in order to show refraction.
+    if (PiliGlass.opticsProfile == GlassOpticsProfile.kyant) {
+      return const SizedBox.shrink();
+    }
     final tokens = PiliGlassTheme.of(context);
     return LiquidGlassScrollEdge(
       edge: switch (edge) {
@@ -162,18 +336,29 @@ class PiliGlassSurface extends StatelessWidget {
     required this.child,
     this.currentChild,
     this.radius = 28,
+    this.role = PiliGlassMaterialRole.control,
+    this.materialSettings,
+    this.forceEnabled = false,
   });
 
   final Widget child;
   final Widget? currentChild;
   final double radius;
+  final PiliGlassMaterialRole role;
+  final LiquidGlassSettings? materialSettings;
+  final bool forceEnabled;
 
   @override
   Widget build(BuildContext context) {
-    if (!PiliGlass.enabled) return currentChild ?? child;
+    if (!forceEnabled && !PiliGlass.enabled) return currentChild ?? child;
     return LiquidGlassLens(
       useImpellerBackdrop: true,
-      style: PiliGlass.styleFor(context, radius: radius),
+      style: PiliGlass.styleFor(
+        context,
+        radius: radius,
+        role: role,
+        materialSettings: materialSettings,
+      ),
       child: child,
     );
   }
@@ -241,10 +426,196 @@ class PiliGlassHeader extends StatelessWidget {
           padding: EdgeInsets.only(top: topInset),
           child: Padding(
             padding: margin,
-            child: PiliGlassSurface(radius: radius, child: child),
+            child: PiliGlassSurface(
+              radius: radius,
+              role: PiliGlassMaterialRole.panel,
+              child: child,
+            ),
           ),
         ),
       ],
+    );
+  }
+}
+
+/// A top-page selector that keeps Flutter's [TabController] contract while
+/// giving Liquid pages the same moving selection material as the bottom bar.
+///
+/// Travel follows the page controller, while the bottom bar's shared pill
+/// finishes its size and material transition before handing over to a matching
+/// static fill. Reversing a page mid-landing preserves the live pill's state.
+class PiliGlassTabBar extends StatelessWidget {
+  const PiliGlassTabBar({
+    super.key,
+    required this.controller,
+    required this.labels,
+    required this.current,
+    this.onTap,
+    this.height = kTextTabBarHeight,
+    this.padding = 5,
+    this.growHeight = 8,
+    this.selectedColor,
+    this.unselectedColor,
+    this.labelStyle,
+    this.unselectedLabelStyle,
+  }) : assert(labels.length > 0);
+
+  final TabController controller;
+  final List<String> labels;
+  final Widget current;
+  final ValueChanged<int>? onTap;
+  final double height;
+  final double padding;
+  final double growHeight;
+  final Color? selectedColor;
+  final Color? unselectedColor;
+  final TextStyle? labelStyle;
+  final TextStyle? unselectedLabelStyle;
+
+  void _select(BuildContext context, int index) {
+    if (index != controller.index) {
+      if (PiliGlass.reduceMotion(context)) {
+        controller.index = index;
+      } else {
+        controller.animateTo(
+          index,
+          duration: PiliGlass.motionDuration(context),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    }
+    onTap?.call(index);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!PiliGlass.enabled) return current;
+    assert(labels.length == controller.length);
+
+    final colors = ColorScheme.of(context);
+    final tabsTheme = TabBarTheme.of(context);
+    final selected = selectedColor ?? colors.primary;
+    final unselected = unselectedColor ?? PiliGlassTheme.of(context).foreground;
+    final selectedTextStyle =
+        labelStyle ??
+        tabsTheme.labelStyle ??
+        Theme.of(context).textTheme.titleSmall ??
+        const TextStyle(fontSize: 14);
+    final unselectedText =
+        unselectedLabelStyle ??
+        tabsTheme.unselectedLabelStyle ??
+        selectedTextStyle;
+    final effectiveSelectedText = selectedTextStyle.copyWith(
+      color: selected,
+      fontWeight: selectedTextStyle.fontWeight ?? FontWeight.w600,
+    );
+    final effectiveUnselectedText = unselectedText.copyWith(
+      color: unselected,
+    );
+    final reduceMotion = PiliGlass.reduceMotion(context);
+
+    return SizedBox(
+      height: height,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final cellWidth = (width - padding * 2) / labels.length;
+          final cellHeight = height - padding * 2;
+          final maxExtraWidth = growHeight * (cellWidth / cellHeight);
+          final maxPillHeight = cellHeight + growHeight;
+          final maxPillWidth = cellWidth + maxExtraWidth;
+          final movingStyle = PiliGlass.selectionPillGlassStyle(
+            context,
+            radius: maxPillHeight / 2,
+          );
+          final restingStyle = PiliGlass.selectionPillRestStyle(
+            context,
+            radius: cellHeight / 2,
+          );
+
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: AnimatedBuilder(
+                  // Completion can change indexIsChanging without changing
+                  // the animation value. Observe both to release the lift.
+                  animation: Listenable.merge([
+                    controller.animation!,
+                    controller,
+                  ]),
+                  builder: (context, child) {
+                    final animatedIndex = reduceMotion
+                        ? controller.index.toDouble()
+                        : controller.animation!.value.clamp(
+                            0.0,
+                            labels.length - 1.0,
+                          );
+                    final distance = (animatedIndex - controller.index).abs();
+                    return LiquidGlassSelectionPill(
+                      key: ObjectKey(controller),
+                      center: Offset(
+                        padding + (animatedIndex + 0.5) * cellWidth,
+                        height / 2,
+                      ),
+                      restSize: Size(cellWidth, cellHeight),
+                      activeSize: Size(maxPillWidth, maxPillHeight),
+                      active:
+                          !reduceMotion &&
+                          (controller.indexIsChanging || distance > 0.001),
+                      disableAnimations: reduceMotion,
+                      style: movingStyle,
+                      restStyle: restingStyle,
+                    );
+                  },
+                ),
+              ),
+              Positioned.fill(
+                child: AnimatedBuilder(
+                  // TabController itself reports committed-index changes but
+                  // not every animation tick, so labels avoid rebuilding for
+                  // each shader-motion frame.
+                  animation: controller,
+                  builder: (context, child) => Padding(
+                    padding: EdgeInsets.all(padding),
+                    child: Row(
+                      children: [
+                        for (var index = 0; index < labels.length; index++)
+                          Expanded(
+                            child: Semantics(
+                              button: true,
+                              selected: controller.index == index,
+                              label: labels[index],
+                              onTap: () => _select(context, index),
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => _select(context, index),
+                                child: Center(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: ExcludeSemantics(
+                                      child: Text(
+                                        labels[index],
+                                        maxLines: 1,
+                                        style: controller.index == index
+                                            ? effectiveSelectedText
+                                            : effectiveUnselectedText,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 }
@@ -266,7 +637,11 @@ class PiliGlassRail extends StatelessWidget {
     if (!PiliGlass.enabled) return child;
     return Padding(
       padding: margin,
-      child: PiliGlassSurface(radius: radius, child: child),
+      child: PiliGlassSurface(
+        radius: radius,
+        role: PiliGlassMaterialRole.panel,
+        child: child,
+      ),
     );
   }
 }
@@ -408,9 +783,13 @@ class _PiliGlassBottomNavigationState extends State<PiliGlassBottomNavigation> {
       maxWidth,
     );
     final reduceMotion = media.disableAnimations;
+    final useKyantMaterial =
+        PiliGlass.opticsProfile == GlassOpticsProfile.kyant;
+    final restingPillColor = PiliGlass.selectionPillColor(context);
     final barStyle = PiliGlass.styleFor(
       context,
       radius: PiliGlass.navigationHeight / 2,
+      role: PiliGlassMaterialRole.navigation,
     );
 
     return LayoutBuilder(
@@ -462,9 +841,17 @@ class _PiliGlassBottomNavigationState extends State<PiliGlassBottomNavigation> {
               selectedColor: colors.primary,
               unselectedColor: tokens.mutedForeground,
               iconSize: 22,
-              underGlassIconSize: reduceMotion ? 22 : 23,
+              underGlassIconSize: reduceMotion
+                  ? 22
+                  : useKyantMaterial
+                  ? 26.4
+                  : 23,
               labelFontSize: 10.5,
-              underGlassLabelFontSize: reduceMotion ? 10.5 : 11,
+              underGlassLabelFontSize: reduceMotion
+                  ? 10.5
+                  : useKyantMaterial
+                  ? 12.6
+                  : 11,
               iconLabelGap: 2,
             ),
             pillStyle: LiquidGlassTabPillStyle(
@@ -473,39 +860,22 @@ class _PiliGlassBottomNavigationState extends State<PiliGlassBottomNavigation> {
                   : LiquidGlassPillMode.impellerOnly,
               animated: !reduceMotion,
               animationDuration: tokens.motionDuration,
-              growHeight: 6,
+              growHeight: useKyantMaterial ? 22 : 6,
               distortion: tokens.distortion,
               distortionWidth: tokens.distortionWidth,
               travelStiffness: 300,
               travelDamping: 34,
-              color: tokens.selectedTint,
-              rest: LiquidGlassStyle(
-                shape: const LiquidGlassShape.continuousRoundedRectangle(
-                  cornerRadius: 24,
-                  borderWidth: 0,
-                ),
-                appearance: LiquidGlassAppearance(
-                  color: tokens.selectedTint,
-                ),
+              color: restingPillColor,
+              rest: PiliGlass.selectionPillRestStyle(
+                context,
+                radius: useKyantMaterial ? 28 : 24,
               ),
-              glassStyle: LiquidGlassStyle(
-                shape: LiquidGlassShape.continuousRoundedRectangle(
-                  cornerRadius: 28,
-                  borderWidth: 0.7,
-                  lightColor: tokens.border,
-                ),
-                appearance: LiquidGlassAppearance(
-                  blur: LiquidGlassBlur(
-                    sigmaX: tokens.blurSigma,
-                    sigmaY: tokens.blurSigma,
-                  ),
-                  color: tokens.selectedTint.withValues(alpha: 0.12),
-                ),
-                refraction: LiquidGlassRefraction(
-                  distortion: tokens.distortion,
-                  distortionWidth: tokens.distortionWidth,
-                  chromaticAberration: tokens.chromaticAberration,
-                ),
+              glassStyle: PiliGlass.selectionPillGlassStyle(
+                context,
+                radius: 28,
+              ),
+              magnifierPill: LiquidGlassTabMagnifierPillStyle(
+                enabled: !useKyantMaterial,
               ),
             ),
           ),
@@ -587,71 +957,99 @@ class PiliGlassAppBar extends StatelessWidget implements PreferredSizeWidget {
 
     return SizedBox(
       height: height,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          if (showScrollEdge)
-            const Positioned(
-              left: 0,
-              right: 0,
-              top: 0,
-              bottom: -PiliGlass.appBarEdgeExtent,
-              child: PiliGlassScrollEdge(edge: PiliGlassEdge.top),
-            ),
-          Positioned.fill(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(8, topInset + 2, 8, 3),
-              child: PiliGlassSurface(
-                radius: 28,
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: IconTheme(
-                    data: IconThemeData(color: foreground),
-                    child: Column(
-                      children: [
-                        SizedBox(
-                          height: toolbarHeight,
-                          child: NavigationToolbar(
-                            leading: effectiveLeading == null
-                                ? null
-                                : SizedBox(
-                                    width: leadingWidth ?? toolbarHeight,
-                                    child: Center(child: effectiveLeading),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // SimpleScaffold leaves floating chrome unconstrained, whereas
+          // Flutter's Scaffold tightens it to preferredSize. Preserve the
+          // decorative margin when it fits without shrinking toolbar content.
+          final availableHeight = constraints.hasBoundedHeight
+              ? constraints.maxHeight
+              : height;
+          final availableMargin =
+              (availableHeight - topInset - preferredSize.height).clamp(
+                0.0,
+                PiliGlass.appBarVerticalMargin,
+              );
+          final topMargin = availableMargin * 0.4;
+          final bottomMargin = availableMargin - topMargin;
+
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              if (showScrollEdge)
+                const Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  bottom: -PiliGlass.appBarEdgeExtent,
+                  child: PiliGlassScrollEdge(edge: PiliGlassEdge.top),
+                ),
+              Positioned.fill(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    8,
+                    topInset + topMargin,
+                    8,
+                    bottomMargin,
+                  ),
+                  child: PiliGlassSurface(
+                    radius: 28,
+                    role: PiliGlassMaterialRole.panel,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: IconTheme(
+                        data: IconThemeData(color: foreground),
+                        child: Column(
+                          children: [
+                            SizedBox(
+                              height: toolbarHeight,
+                              child: NavigationToolbar(
+                                leading: effectiveLeading == null
+                                    ? null
+                                    : SizedBox(
+                                        width: leadingWidth ?? toolbarHeight,
+                                        child: Center(child: effectiveLeading),
+                                      ),
+                                middle: Semantics(
+                                  header: true,
+                                  child: DefaultTextStyle(
+                                    style: titleStyle.copyWith(
+                                      color: foreground,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    child: title,
                                   ),
-                            middle: Semantics(
-                              header: true,
-                              child: DefaultTextStyle(
-                                style: titleStyle.copyWith(color: foreground),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                child: title,
+                                ),
+                                trailing: actions == null || actions!.isEmpty
+                                    ? null
+                                    : Padding(
+                                        padding: const EdgeInsets.only(
+                                          right: 4,
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: actions!,
+                                        ),
+                                      ),
+                                centerMiddle: centerTitle,
+                                middleSpacing:
+                                    titleSpacing ??
+                                    NavigationToolbar.kMiddleSpacing,
                               ),
                             ),
-                            trailing: actions == null || actions!.isEmpty
-                                ? null
-                                : Padding(
-                                    padding: const EdgeInsets.only(right: 4),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: actions!,
-                                    ),
-                                  ),
-                            centerMiddle: centerTitle,
-                            middleSpacing:
-                                titleSpacing ??
-                                NavigationToolbar.kMiddleSpacing,
-                          ),
+                            if (bottom case final bottom?)
+                              SizedBox(height: bottomHeight, child: bottom),
+                          ],
                         ),
-                        if (bottom case final bottom?)
-                          SizedBox(height: bottomHeight, child: bottom),
-                      ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -673,6 +1071,7 @@ class PiliGlassSelectableAppBar extends StatelessWidget
     this.current,
     this.primary = true,
     this.titleSpacing,
+    this.automaticallyImplyLeading = true,
     this.bottom,
     this.bottomHeight = 0,
   });
@@ -688,6 +1087,7 @@ class PiliGlassSelectableAppBar extends StatelessWidget
   final PreferredSizeWidget? current;
   final bool primary;
   final double? titleSpacing;
+  final bool automaticallyImplyLeading;
   final Widget? bottom;
   final double bottomHeight;
 
@@ -719,6 +1119,7 @@ class PiliGlassSelectableAppBar extends StatelessWidget
       current: current,
       primary: primary,
       titleSpacing: titleSpacing,
+      automaticallyImplyLeading: automaticallyImplyLeading,
       leading: selecting
           ? IconButton(
               tooltip: '取消',

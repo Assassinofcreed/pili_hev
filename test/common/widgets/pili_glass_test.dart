@@ -1,13 +1,28 @@
+import 'dart:async';
+
 import 'package:PiliPlus/common/theme/pili_glass_theme.dart';
+import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart'
+    as pili_refresh;
 import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/main_layout.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/models/common/app_visual_style.dart';
+import 'package:PiliPlus/models/common/glass_optics_profile.dart';
+import 'package:PiliPlus/models/common/liquid_glass_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  tearDown(() => PiliGlass.debugEnabledOverride = null);
+  setUp(() {
+    PiliGlass.debugSettingsOverride = LiquidGlassSettings.official;
+  });
+
+  tearDown(() {
+    PiliGlass.debugEnabledOverride = null;
+    PiliGlass.debugOpticsOverride = null;
+    PiliGlass.debugSettingsOverride = null;
+  });
 
   test('visual style labels are stable', () {
     expect(AppVisualStyle.current.label, '当前风格');
@@ -39,6 +54,196 @@ void main() {
       AppVisualStyle.fromStorage(stored, liquidEdition: true),
       AppVisualStyle.current,
     );
+  });
+
+  test('optical profile defaults invalid or missing values to current', () {
+    for (final value in <Object?>[null, -1, 999, 'kyant']) {
+      expect(
+        GlassOpticsProfile.fromStorage(value),
+        GlassOpticsProfile.current,
+      );
+    }
+  });
+
+  test('optical profile restores the Kyant experiment', () {
+    expect(
+      GlassOpticsProfile.fromStorage(GlassOpticsProfile.kyant.storageValue),
+      GlassOpticsProfile.kyant,
+    );
+    expect(GlassOpticsProfile.current.label, '现有光学');
+    expect(GlassOpticsProfile.kyant.label, 'Kyant 完整材质（实验）');
+  });
+
+  test('liquid glass presets expose stable official and custom values', () {
+    expect(LiquidGlassPreset.official.label, '官方');
+    expect(LiquidGlassPreset.clear.label, '清透');
+    expect(LiquidGlassPreset.strong.label, '强折射');
+    expect(LiquidGlassPreset.custom.label, '自定义');
+    expect(
+      LiquidGlassSettings.official.matchingPreset,
+      LiquidGlassPreset.official,
+    );
+    expect(LiquidGlassSettings.clear.matchingPreset, LiquidGlassPreset.clear);
+    expect(
+      LiquidGlassSettings.strong.matchingPreset,
+      LiquidGlassPreset.strong,
+    );
+    expect(
+      LiquidGlassSettings.official
+          .copyWith(refractionAmount: 25)
+          .matchingPreset,
+      LiquidGlassPreset.custom,
+    );
+  });
+
+  test('invalid liquid glass storage values fall back or clamp safely', () {
+    final settings = LiquidGlassSettings.fromStorage(
+      refractionHeight: double.nan,
+      refractionAmount: 999,
+      blurRadius: -20,
+      tintOpacity: 'opaque',
+      saturation: 1.6,
+      chromaticAberration: 'yes',
+      depthEffect: true,
+    );
+
+    expect(settings.refractionHeight, 24);
+    expect(settings.refractionAmount, 36);
+    expect(settings.blurRadius, 0);
+    expect(settings.tintOpacity, 0.4);
+    expect(settings.saturation, 1.6);
+    expect(settings.chromaticAberration, isTrue);
+    expect(settings.depthEffect, isTrue);
+  });
+
+  testWidgets('Kyant A/B applies the complete control material recipe', (
+    tester,
+  ) async {
+    late LiquidGlassStyle currentStyle;
+    late LiquidGlassStyle kyantStyle;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) {
+            PiliGlass.debugOpticsOverride = GlassOpticsProfile.current;
+            currentStyle = PiliGlass.styleFor(context);
+            PiliGlass.debugOpticsOverride = GlassOpticsProfile.kyant;
+            kyantStyle = PiliGlass.styleFor(context);
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+
+    expect(currentStyle.refraction.refractionType, isNull);
+    final kyant = kyantStyle.refraction.refractionType as KyantRefraction;
+    expect(kyant.refractionHeight, 12);
+    expect(kyant.refractionAmount, 24);
+    expect(kyant.depthEffect, isFalse);
+    expect(kyantStyle.refraction.chromaticAberration, 0);
+    expect(kyantStyle.shape?.cornerRadius, 28);
+    expect(kyantStyle.shape?.borderWidth, 0.5);
+    expect(kyantStyle.shape?.borderType, isA<ClassicBorder>());
+    expect(kyantStyle.appearance.blur.sigmaX, 2);
+    expect(kyantStyle.appearance.color, Colors.transparent);
+    expect(kyantStyle.appearance.saturation, 1.5);
+    expect(kyantStyle.appearance.shadow, isNotNull);
+    expect(currentStyle.appearance.blur.sigmaX, 3);
+    expect(currentStyle.appearance.saturation, 1.04);
+  });
+
+  testWidgets('Kyant navigation panel matches upstream material values', (
+    tester,
+  ) async {
+    late LiquidGlassStyle style;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) {
+            PiliGlass.debugOpticsOverride = GlassOpticsProfile.kyant;
+            style = PiliGlass.styleFor(
+              context,
+              role: PiliGlassMaterialRole.navigation,
+            );
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+
+    final kyant = style.refraction.refractionType as KyantRefraction;
+    expect(kyant.refractionHeight, 24);
+    expect(kyant.refractionAmount, 24);
+    expect(style.appearance.blur.sigmaX, 8);
+    expect(style.appearance.saturation, 1.5);
+    expect(style.appearance.color.a, closeTo(0.4, 0.01));
+  });
+
+  testWidgets('Kyant selected pill uses upstream bottom-tab tuning', (
+    tester,
+  ) async {
+    late LiquidGlassRefraction refraction;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) {
+            PiliGlass.debugOpticsOverride = GlassOpticsProfile.kyant;
+            refraction = PiliGlass.navigationPillRefraction(
+              PiliGlassTheme.of(context),
+            );
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+
+    final kyant = refraction.refractionType as KyantRefraction;
+    expect(kyant.refractionHeight, 10);
+    expect(kyant.refractionAmount, 14);
+    expect(refraction.chromaticAberration, 1);
+  });
+
+  testWidgets('custom tuning scales controls and the selected capsule', (
+    tester,
+  ) async {
+    PiliGlass.debugOpticsOverride = GlassOpticsProfile.kyant;
+    PiliGlass.debugSettingsOverride = LiquidGlassSettings.strong;
+    late LiquidGlassStyle controlStyle;
+    late LiquidGlassStyle navigationStyle;
+    late LiquidGlassRefraction pillRefraction;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) {
+            controlStyle = PiliGlass.styleFor(context);
+            navigationStyle = PiliGlass.styleFor(
+              context,
+              role: PiliGlassMaterialRole.navigation,
+            );
+            pillRefraction = PiliGlass.navigationPillRefraction(
+              PiliGlassTheme.of(context),
+            );
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+
+    final control = controlStyle.refraction.refractionType as KyantRefraction;
+    final navigation =
+        navigationStyle.refraction.refractionType as KyantRefraction;
+    final pill = pillRefraction.refractionType as KyantRefraction;
+    expect(control.refractionHeight, 16);
+    expect(control.refractionAmount, 36);
+    expect(controlStyle.appearance.blur.sigmaX, 2.5);
+    expect(navigation.refractionHeight, 32);
+    expect(navigationStyle.appearance.blur.sigmaX, 10);
+    expect(navigation.depthEffect, isTrue);
+    expect(pill.refractionHeight, closeTo(13.333333, 0.0001));
+    expect(pill.refractionAmount, 21);
+    expect(pill.depthEffect, isTrue);
   });
 
   test('glass theme keeps the restrained optical defaults', () {
@@ -166,6 +371,58 @@ void main() {
     );
 
     expect(find.byType(BackdropFilter), findsNothing);
+  });
+
+  testWidgets('Kyant material samples the raw backdrop without edge pre-blur', (
+    tester,
+  ) async {
+    PiliGlass.debugEnabledOverride = true;
+    PiliGlass.debugOpticsOverride = GlassOpticsProfile.kyant;
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PiliGlassScrollEdge(edge: PiliGlassEdge.top, height: 60),
+      ),
+    );
+
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.byType(LiquidGlassScrollEdge), findsNothing);
+  });
+
+  testWidgets('liquid refresh indicator renders in the root overlay', (
+    tester,
+  ) async {
+    PiliGlass.debugEnabledOverride = true;
+    final refreshKey = GlobalKey<pili_refresh.RefreshIndicatorState>();
+    final completed = Completer<void>();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: pili_refresh.RefreshIndicator(
+            key: refreshKey,
+            onRefresh: () => completed.future,
+            indicatorDisplacement: 40,
+            child: ListView(children: const [SizedBox(height: 1000)]),
+          ),
+        ),
+      ),
+    );
+
+    final portal = tester.widget<OverlayPortal>(find.byType(OverlayPortal));
+    expect(portal.overlayLocation, OverlayChildLocation.rootOverlay);
+    refreshKey.currentState!.show();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    await tester.pump();
+    expect(portal.controller.isShowing, isTrue);
+    expect(
+      find.byType(RefreshProgressIndicator, skipOffstage: false),
+      findsOneWidget,
+    );
+
+    completed.complete();
+    await tester.pumpAndSettle();
   });
 
   testWidgets(
@@ -317,6 +574,201 @@ void main() {
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('main-tab glass app bar never infers a back button', (
+    tester,
+  ) async {
+    PiliGlass.debugEnabledOverride = true;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => Scaffold(
+                  appBar: PiliGlassSelectableAppBar(
+                    selecting: false,
+                    automaticallyImplyLeading: false,
+                    title: const Text('观看记录'),
+                    selectionTitle: const Text('已选: 0'),
+                    onCancel: () {},
+                    onSelectAll: () {},
+                    onRemove: () {},
+                  ),
+                  body: const SizedBox.expand(),
+                ),
+              ),
+            ),
+            child: const Text('打开'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('观看记录'), findsOneWidget);
+    expect(find.byType(BackButton), findsNothing);
+  });
+
+  testWidgets('current style keeps the native top tab bar unchanged', (
+    tester,
+  ) async {
+    PiliGlass.debugEnabledOverride = false;
+    const currentKey = ValueKey('native-top-tabs');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DefaultTabController(
+          length: 2,
+          child: Builder(
+            builder: (context) {
+              final controller = DefaultTabController.of(context);
+              return PiliGlassTabBar(
+                controller: controller,
+                labels: const ['推荐', '热门'],
+                current: const SizedBox(key: currentKey),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byKey(currentKey), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('lg-selection-pill-static')),
+      findsNothing,
+    );
+    expect(find.byType(LiquidGlassLens), findsNothing);
+  });
+
+  testWidgets('liquid top tabs hand off to a moving refracting pill', (
+    tester,
+  ) async {
+    PiliGlass.debugEnabledOverride = true;
+    late TabController controller;
+    final taps = <int>[];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DefaultTabController(
+          length: 3,
+          child: Builder(
+            builder: (context) {
+              controller = DefaultTabController.of(context);
+              return Center(
+                child: SizedBox(
+                  width: 320,
+                  child: PiliGlassTabBar(
+                    controller: controller,
+                    labels: const ['直播', '推荐', '热门'],
+                    onTap: taps.add,
+                    current: const SizedBox.shrink(),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+
+    expect(
+      find.byKey(const ValueKey('lg-selection-pill-static')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('lg-selection-pill-moving')),
+      findsNothing,
+    );
+
+    await tester.tap(find.text('热门'));
+    await tester.pump();
+
+    expect(controller.index, 2);
+    expect(taps, [2]);
+    final selectedColor = Theme.of(
+      tester.element(find.text('热门')),
+    ).colorScheme.primary;
+    expect(tester.widget<Text>(find.text('热门')).style?.color, selectedColor);
+    expect(
+      find.byKey(const ValueKey('lg-selection-pill-moving')),
+      findsOneWidget,
+    );
+    expect(find.byType(LiquidGlassLens), findsOneWidget);
+    final movingLens = tester.element(find.byType(LiquidGlassLens));
+    final movingLensSize = tester.getSize(find.byType(LiquidGlassLens));
+
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(
+      identical(
+        tester.element(find.byType(LiquidGlassLens)),
+        movingLens,
+      ),
+      isTrue,
+    );
+    expect(
+      tester.getSize(find.byType(LiquidGlassLens)).height,
+      greaterThan(movingLensSize.height),
+    );
+
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(controller.indexIsChanging, isFalse);
+    // The page has arrived, but the same lens must finish its landing.
+    expect(tester.element(find.byType(LiquidGlassLens)), same(movingLens));
+
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('lg-selection-pill-static')),
+      findsOneWidget,
+    );
+    expect(find.byType(LiquidGlassLens), findsNothing);
+
+    await tester.tap(find.text('热门'));
+    await tester.pump();
+    expect(taps, [2, 2]);
+  });
+
+  testWidgets('reduced motion changes top tabs without a glass transition', (
+    tester,
+  ) async {
+    PiliGlass.debugEnabledOverride = true;
+    late TabController controller;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: DefaultTabController(
+            length: 2,
+            child: Builder(
+              builder: (context) {
+                controller = DefaultTabController.of(context);
+                return PiliGlassTabBar(
+                  controller: controller,
+                  labels: const ['全部', '视频'],
+                  current: const SizedBox.shrink(),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('视频'));
+    await tester.pump();
+
+    expect(controller.index, 1);
+    expect(
+      find.byKey(const ValueKey('lg-selection-pill-moving')),
+      findsNothing,
+    );
+    expect(find.byType(LiquidGlassLens), findsNothing);
   });
 
   testWidgets('reduced motion disables chrome deformation duration', (

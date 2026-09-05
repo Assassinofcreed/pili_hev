@@ -48,33 +48,33 @@ class _HomePageState extends CommonPageState<HomePage>
         MediaQuery.sizeOf(context).isPortrait;
     Widget tabBar;
     if (_homeController.tabs.length > 1) {
+      final labels = _homeController.tabs.map((e) => e.label).toList();
+      void onTap(int index) {
+        feedBack();
+        if (!_homeController.tabController.indexIsChanging) {
+          _homeController.animateToTop();
+        }
+      }
+
       final tabs = SizedBox(
         height: 42,
         width: double.infinity,
-        child: TabBar(
+        child: PiliGlassTabBar(
           controller: _homeController.tabController,
-          tabs: _homeController.tabs.map((e) => Tab(text: e.label)).toList(),
-          isScrollable: true,
-          dividerColor: Colors.transparent,
-          dividerHeight: 0,
-          splashBorderRadius: Style.mdRadius,
-          tabAlignment: TabAlignment.center,
-          indicator: liquidPortrait
-              ? ShapeDecoration(
-                  color: _colorScheme.primary.withValues(alpha: 0.14),
-                  shape: const StadiumBorder(),
-                )
-              : null,
-          indicatorSize: liquidPortrait ? TabBarIndicatorSize.tab : null,
-          indicatorPadding: liquidPortrait
-              ? const EdgeInsets.symmetric(horizontal: 2, vertical: 5)
-              : EdgeInsets.zero,
-          onTap: (_) {
-            feedBack();
-            if (!_homeController.tabController.indexIsChanging) {
-              _homeController.animateToTop();
-            }
-          },
+          labels: labels,
+          height: 42,
+          padding: 5,
+          onTap: onTap,
+          current: TabBar(
+            controller: _homeController.tabController,
+            tabs: labels.map((label) => Tab(text: label)).toList(),
+            isScrollable: true,
+            dividerColor: Colors.transparent,
+            dividerHeight: 0,
+            splashBorderRadius: Style.mdRadius,
+            tabAlignment: TabAlignment.center,
+            onTap: onTap,
+          ),
         ),
       );
       tabBar = Padding(

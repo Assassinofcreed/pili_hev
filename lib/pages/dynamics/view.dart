@@ -170,6 +170,16 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
     }
 
     final body = onBuild(child);
+    final tabLabels = _dynamicsController.tabs.map((e) => e.label).toList();
+    final tabLabelStyle =
+        TabBarTheme.of(context).labelStyle?.copyWith(fontSize: 13) ??
+        const TextStyle(fontSize: 13);
+    void onTabTap(int index) {
+      if (!_dynamicsController.tabController.indexIsChanging) {
+        _dynamicsController.animateToTop();
+      }
+    }
+
     final header = PreferredSize(
       preferredSize: Size.fromHeight(
         useLiquidGlass ? liquidHeaderClearance : 50,
@@ -181,27 +191,26 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
           children: [
             ?leading,
             Expanded(
-              child: TabBar(
-                dividerHeight: 0,
-                isScrollable: true,
-                tabAlignment: .start,
-                dividerColor: Colors.transparent,
-                labelColor: colorScheme.primary,
-                indicatorColor: colorScheme.primary,
+              child: PiliGlassTabBar(
                 controller: _dynamicsController.tabController,
-                unselectedLabelColor: colorScheme.onSurface,
-                labelStyle:
-                    TabBarTheme.of(context).labelStyle
-                        ?.copyWith(fontSize: 13) ??
-                    const TextStyle(fontSize: 13),
-                tabs: _dynamicsController.tabs
-                    .map((e) => Tab(text: e.label))
-                    .toList(),
-                onTap: (index) {
-                  if (!_dynamicsController.tabController.indexIsChanging) {
-                    _dynamicsController.animateToTop();
-                  }
-                },
+                labels: tabLabels,
+                selectedColor: colorScheme.primary,
+                unselectedColor: colorScheme.onSurface,
+                labelStyle: tabLabelStyle,
+                onTap: onTabTap,
+                current: TabBar(
+                  dividerHeight: 0,
+                  isScrollable: true,
+                  tabAlignment: .start,
+                  dividerColor: Colors.transparent,
+                  labelColor: colorScheme.primary,
+                  indicatorColor: colorScheme.primary,
+                  controller: _dynamicsController.tabController,
+                  unselectedLabelColor: colorScheme.onSurface,
+                  labelStyle: tabLabelStyle,
+                  tabs: tabLabels.map((label) => Tab(text: label)).toList(),
+                  onTap: onTabTap,
+                ),
               ),
             ),
             ?actions,

@@ -151,20 +151,30 @@ class _LaterPageState extends State<LaterPage>
     );
   }
 
-  Widget _buildTabBar(bool enableMultiSelect) => TabBar(
-    controller: _tabController,
-    tabs: LaterViewType.values.map((item) {
+  Widget _buildTabBar(bool enableMultiSelect) {
+    final labels = LaterViewType.values.map((item) {
       final count = _baseCtr.counts[item.index];
-      return Tab(text: '${item.title}${count != -1 ? '($count)' : ''}');
-    }).toList(),
-    onTap: (_) {
+      return '${item.title}${count != -1 ? '($count)' : ''}';
+    }).toList();
+    void onTap(int index) {
       if (!_tabController.indexIsChanging) {
         currCtr().scrollController.animToTop();
       } else if (enableMultiSelect) {
         currCtr(_tabController.previousIndex).handleSelect();
       }
-    },
-  );
+    }
+
+    return PiliGlassTabBar(
+      controller: _tabController,
+      labels: labels,
+      onTap: onTap,
+      current: TabBar(
+        controller: _tabController,
+        tabs: labels.map((label) => Tab(text: label)).toList(),
+        onTap: onTap,
+      ),
+    );
+  }
 
   PreferredSizeWidget _buildAppbar(
     bool enableMultiSelect,
@@ -210,6 +220,7 @@ class _LaterPageState extends State<LaterPage>
       primary: !widget.isMainTab,
       centerTitle: false,
       titleSpacing: widget.isMainTab ? 24 : null,
+      automaticallyImplyLeading: !widget.isMainTab,
       title: const Text('稍后再看'),
       actions: normalActions,
     );
@@ -224,6 +235,7 @@ class _LaterPageState extends State<LaterPage>
       selecting: enableMultiSelect,
       primary: appBarPrimary,
       titleSpacing: widget.isMainTab ? 24 : null,
+      automaticallyImplyLeading: !widget.isMainTab,
       title: const Text('稍后再看'),
       selectionTitle: Obx(() => Text('已选: ${currCtr().checkedCount}')),
       onCancel: currCtr().handleSelect,

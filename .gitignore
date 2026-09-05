@@ -157,3 +157,4 @@ test*
 !/test/common/widgets/
 /test/common/widgets/*
 !/test/common/widgets/pili_glass_test.dart
+!/test/common/widgets/pili_glass_tab_transition_test.dart
