@@ -10,6 +10,7 @@ import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/sponsor_block_label.dart';
 import 'package:PiliPlus/common/widgets/keep_alive_wrapper.dart';
 import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_playback_diagnostics.dart';
 import 'package:PiliPlus/common/widgets/route_aware_mixin.dart';
 import 'package:PiliPlus/common/widgets/seamless_video_transition.dart';
 import 'package:PiliPlus/common/widgets/scaffold/mini_scaffold.dart';
@@ -291,10 +292,15 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
     _seamlessFirstFrameWatchStarted = true;
     try {
-      await Future.wait([
-        videoController.waitUntilFirstFrameRendered,
-        _seamlessTransitionFinished,
-      ]).timeout(const Duration(seconds: 15));
+      await _seamlessTransitionFinished;
+      if (!mounted || !_showSeamlessSnapshot) return;
+      // Android now reports the first consumed texture frame. Mount behind the
+      // snapshot after arrival so that consuming that frame can actually occur.
+      setState(() => _mountSeamlessPlayer = true);
+      await WidgetsBinding.instance.endOfFrame;
+      await videoController.waitUntilFirstFrameRendered.timeout(
+        const Duration(seconds: 15),
+      );
     } catch (_) {}
     if (!mounted || !_showSeamlessSnapshot) {
       return;
@@ -1761,9 +1767,14 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         child: child,
       );
     }
-    return videoDetailController.plPlayerController.darkVideoPage
+    child = videoDetailController.plPlayerController.darkVideoPage
         ? Theme(data: theme, child: child)
         : child;
+    if (!PiliPlaybackDiagnostics.enabled) return child;
+    return PiliGlassPlaybackPerformanceMonitor(
+      label: heroTag,
+      child: child,
+    );
   }
 
   Widget buildTabBar({

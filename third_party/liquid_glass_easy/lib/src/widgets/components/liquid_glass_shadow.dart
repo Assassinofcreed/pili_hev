@@ -42,9 +42,8 @@ import 'package:flutter/material.dart';
 /// lower arc lands entirely below the pill. One ring gives both the inner
 /// rim contact and the drop beneath.
 ///
-/// It composites with [BlendMode.multiply], so it darkens whatever is
-/// under it — the glass on the inside, the page on the outside — instead
-/// of laying flat grey over both.
+/// Colored shadows use [BlendMode.multiply]. Black shadows use the equivalent
+/// [BlendMode.srcOver] operation, avoiding an advanced blend of the backdrop.
 ///
 /// ## Under a deformed lens
 ///
@@ -185,8 +184,8 @@ class _RingShadowPainter extends CustomPainter {
     // blur cannot invert the inner rect.
     final double band = math.min(blur / 2, box.height / 2 - 0.5);
     final RRect outer = RRect.fromRectAndRadius(
-      Rect.fromLTRB(
-          box.left - 1, box.top - blur / 2, box.right + 1, box.bottom + blur / 2),
+      Rect.fromLTRB(box.left - 1, box.top - blur / 2, box.right + 1,
+          box.bottom + blur / 2),
       radius,
     );
     final RRect inner = RRect.fromRectAndRadius(
@@ -203,7 +202,13 @@ class _RingShadowPainter extends CustomPainter {
       Paint()
         ..color = color.withValues(alpha: opacity)
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, blur)
-        ..blendMode = BlendMode.multiply,
+        // With zero source RGB, multiply and source-over both produce
+        // dst.rgb * (1 - src.a), including on translucent destinations.
+        // The fixed-function blend avoids Impeller's advanced-blend backdrop
+        // work without changing the ring, blur, opacity or resulting color.
+        ..blendMode = color.r == 0 && color.g == 0 && color.b == 0
+            ? BlendMode.srcOver
+            : BlendMode.multiply,
     );
   }
 

@@ -22,6 +22,32 @@ enum LiquidGlassLensRenderMode {
   skiaCapture,
 }
 
+/// Retains an exact Gaussian blur filter until either sigma changes.
+///
+/// Reusing the same filter object lets a retained [BackdropFilterLayer] keep
+/// its engine layer when only the live backdrop content changes.
+@visibleForTesting
+final class LiquidGlassBlurFilterCache {
+  double? _sigmaX;
+  double? _sigmaY;
+  ui.ImageFilter? _filter;
+
+  ui.ImageFilter resolve({required double sigmaX, required double sigmaY}) {
+    if (_filter == null || _sigmaX != sigmaX || _sigmaY != sigmaY) {
+      _sigmaX = sigmaX;
+      _sigmaY = sigmaY;
+      _filter = ui.ImageFilter.blur(sigmaX: sigmaX, sigmaY: sigmaY);
+    }
+    return _filter!;
+  }
+
+  void clear() {
+    _sigmaX = null;
+    _sigmaY = null;
+    _filter = null;
+  }
+}
+
 /// The Impeller lens's shader pass, resolved at **compositing time**.
 ///
 /// The one job of this layer is timing. A scroll moves the lens by
@@ -253,7 +279,6 @@ class RenderLiquidGlassLens extends RenderProxyBox
     markNeedsPaint();
   }
 
-
   /// The lens outline as an RRect, stretched by [_shapeScale].
   ///
   /// The shader evaluates the shape at REST size and scales the domain, so the
@@ -322,6 +347,8 @@ class RenderLiquidGlassLens extends RenderProxyBox
       LayerHandle<ClipRectLayer>();
   final LayerHandle<ClipRRectLayer> _skiaBlurClipLayerHandle =
       LayerHandle<ClipRRectLayer>();
+  final LiquidGlassBlurFilterCache _blurFilterCache =
+      LiquidGlassBlurFilterCache();
 
   @override
   void attach(PipelineOwner owner) {
@@ -345,6 +372,7 @@ class RenderLiquidGlassLens extends RenderProxyBox
     _shaderClipRectLayerHandle.layer = null;
     _skiaBlurClipLayerHandle.layer = null;
     _skiaBlurClipPathLayerHandle.layer = null;
+    _blurFilterCache.clear();
     super.dispose();
   }
 
@@ -498,7 +526,7 @@ class RenderLiquidGlassLens extends RenderProxyBox
     if (_useBlur) {
       void paintBlur(PaintingContext context, Offset offset) {
         final blurLayer = _blurLayerHandle.layer ??= BackdropFilterLayer();
-        blurLayer.filter = ui.ImageFilter.blur(
+        blurLayer.filter = _blurFilterCache.resolve(
           sigmaX: _appearance.blur.sigmaX,
           sigmaY: _appearance.blur.sigmaY,
         );
@@ -609,7 +637,8 @@ class RenderLiquidGlassLens extends RenderProxyBox
     final Matrix4 toView = getTransformTo(viewBox);
     // Column-major storage: [0]=a, [4]=b, [1]=c, [5]=d.
     final s = toView.storage;
-    final Offset lensPosInView = MatrixUtils.transformPoint(toView, Offset.zero);
+    final Offset lensPosInView =
+        MatrixUtils.transformPoint(toView, Offset.zero);
     final Size viewSize = viewBox.size;
     final bool useBlur = _useBlur;
 
@@ -669,7 +698,7 @@ class RenderLiquidGlassLens extends RenderProxyBox
       // Backdrop blur above the refraction, clipped to the lens shape.
       void paintBlur(PaintingContext context, Offset offset) {
         final blurLayer = _blurLayerHandle.layer ??= BackdropFilterLayer();
-        blurLayer.filter = ui.ImageFilter.blur(
+        blurLayer.filter = _blurFilterCache.resolve(
           sigmaX: _appearance.blur.sigmaX,
           sigmaY: _appearance.blur.sigmaY,
         );

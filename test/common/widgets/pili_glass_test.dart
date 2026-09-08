@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:PiliPlus/common/theme/pili_glass_theme.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart'
     as pili_refresh;
 import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_playback_diagnostics.dart';
 import 'package:PiliPlus/common/widgets/main_layout.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/sliver/sliver_floating_header.dart';
@@ -12,9 +14,86 @@ import 'package:PiliPlus/models/common/glass_optics_profile.dart';
 import 'package:PiliPlus/models/common/liquid_glass_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_easy/liquid_glass_easy.dart';
+import 'package:liquid_glass_easy/src/widgets/lens/render_liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets(
+    'glass shadow preserves multiply pixels with the black fast path',
+    (
+      tester,
+    ) async {
+      for (final color in [Colors.black, const Color(0x80203040)]) {
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Center(
+              child: LiquidGlassShadow(
+                color: color,
+                blur: 24,
+                opacity: 0.1,
+                offset: const Offset(0, 4),
+                cornerRadius: 22.5,
+                child: const SizedBox(width: 280, height: 45),
+              ),
+            ),
+          ),
+        );
+        final painter = tester
+            .widget<CustomPaint>(find.byType(CustomPaint))
+            .painter!;
+        for (final background in [
+          const Color(0xFFFAFAFA),
+          const Color(0xFF121212),
+          const Color(0x804080C0),
+          const Color(0x00000000),
+        ]) {
+          await tester.runAsync(() async {
+            Future<List<int>> rasterize({required bool reference}) async {
+              final recorder = ui.PictureRecorder();
+              final canvas = Canvas(recorder)
+                ..drawColor(background, BlendMode.src)
+                ..translate(50, 70);
+              if (reference) {
+                final legacyCanvas = _MultiplyShadowCanvas(canvas);
+                painter.paint(legacyCanvas, const Size(280, 45));
+                expect(
+                  legacyCanvas.originalBlendMode,
+                  color == Colors.black
+                      ? BlendMode.srcOver
+                      : BlendMode.multiply,
+                );
+              } else {
+                painter.paint(canvas, const Size(280, 45));
+              }
+              final picture = recorder.endRecording();
+              final image = await picture.toImage(400, 220);
+              final pixels = (await image.toByteData())!.buffer
+                  .asUint8List()
+                  .toList();
+              image.dispose();
+              picture.dispose();
+              return pixels;
+            }
+
+            final actual = await rasterize(reference: false);
+            final expected = await rasterize(reference: true);
+            var maxDelta = 0;
+            for (var i = 0; i < actual.length; i++) {
+              final delta = (actual[i] - expected[i]).abs();
+              if (delta > maxDelta) maxDelta = delta;
+            }
+            expect(
+              maxDelta,
+              lessThanOrEqualTo(1),
+              reason: '$color on $background',
+            );
+          });
+        }
+      }
+    },
+  );
+
   setUp(() {
     PiliGlass.debugSettingsOverride = LiquidGlassSettings.official;
   });
@@ -378,6 +457,55 @@ void main() {
     await tester.tap(find.byTooltip('发表评论'));
     expect(tapped, isTrue);
     expect(tester.takeException(), isNull);
+  });
+
+  test('playback performance diagnostics stay off in normal builds', () {
+    if (PiliPlaybackDiagnostics.enabled) return;
+    expect(PiliPlaybackDiagnostics.enabled, isFalse);
+    expect(PiliPlaybackDiagnostics.runtimeControls, isFalse);
+    expect(PiliPlaybackDiagnostics.variant, 'normal');
+    expect(
+      PiliPlaybackDiagnostics.mode.value,
+      PiliPlaybackDiagnostics.textureFrameReuseMode,
+    );
+  });
+
+  test('playback diagnostics contain only the two texture paths', () {
+    expect(PiliPlaybackDiagnostics.modes, <String>[
+      PiliPlaybackDiagnostics.originalTextureMode,
+      PiliPlaybackDiagnostics.textureFrameReuseMode,
+    ]);
+    final initialMode = PiliPlaybackDiagnostics.mode.value;
+    PiliPlaybackDiagnostics.nextMode();
+    if (PiliPlaybackDiagnostics.runtimeControls) {
+      expect(PiliPlaybackDiagnostics.mode.value, isNot(initialMode));
+      PiliPlaybackDiagnostics.nextMode();
+      expect(PiliPlaybackDiagnostics.mode.value, initialMode);
+    } else {
+      expect(PiliPlaybackDiagnostics.mode.value, initialMode);
+    }
+  });
+
+  test('frame timing summary reports nearest-rank percentiles and budget', () {
+    final summary = PiliGlassFrameTimingSummary.fromDurations(
+      List.generate(100, (index) => Duration(milliseconds: index + 1)),
+      frameBudget: const Duration(milliseconds: 16),
+    );
+
+    expect(summary.p50Ms, 50);
+    expect(summary.p95Ms, 95);
+    expect(summary.p99Ms, 99);
+    expect(summary.overBudgetRatio, 0.84);
+  });
+
+  test('blur filter cache reuses only an unchanged sigma pair', () {
+    final cache = LiquidGlassBlurFilterCache();
+    final first = cache.resolve(sigmaX: 8, sigmaY: 8);
+
+    expect(cache.resolve(sigmaX: 8, sigmaY: 8), same(first));
+    expect(cache.resolve(sigmaX: 9, sigmaY: 8), isNot(same(first)));
+    cache.clear();
+    expect(cache.resolve(sigmaX: 8, sigmaY: 8), isNot(same(first)));
   });
 
   testWidgets('shared FAB adapter requires an explicit opt-in', (tester) async {
@@ -1208,4 +1336,22 @@ void main() {
 
     expect(value, const EdgeInsets.only(left: 92, bottom: 104));
   });
+}
+
+// Replay the production shadow painter with its original blend operation;
+// this avoids duplicating its geometry, blur, alpha or deformation formulas.
+class _MultiplyShadowCanvas implements Canvas {
+  _MultiplyShadowCanvas(this.delegate);
+
+  final Canvas delegate;
+  BlendMode? originalBlendMode;
+
+  @override
+  void drawPath(Path path, Paint paint) {
+    originalBlendMode = paint.blendMode;
+    delegate.drawPath(path, paint..blendMode = BlendMode.multiply);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

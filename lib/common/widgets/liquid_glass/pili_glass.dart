@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/theme/pili_glass_theme.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_playback_diagnostics.dart';
 import 'package:PiliPlus/models/common/app_visual_style.dart';
 import 'package:PiliPlus/models/common/glass_optics_profile.dart';
 import 'package:PiliPlus/models/common/liquid_glass_settings.dart';
@@ -307,6 +308,219 @@ abstract final class PiliGlass {
               color: tokens.selectedTint.withValues(alpha: 0.12),
             ),
       refraction: navigationPillRefraction(tokens),
+    );
+  }
+}
+
+@immutable
+class PiliGlassFrameTimingSummary {
+  const PiliGlassFrameTimingSummary({
+    required this.p50Ms,
+    required this.p95Ms,
+    required this.p99Ms,
+    required this.overBudgetRatio,
+  });
+
+  final double p50Ms;
+  final double p95Ms;
+  final double p99Ms;
+  final double overBudgetRatio;
+
+  factory PiliGlassFrameTimingSummary.fromDurations(
+    List<Duration> durations, {
+    required Duration frameBudget,
+  }) {
+    if (durations.isEmpty) {
+      throw ArgumentError.value(durations, 'durations', 'must not be empty');
+    }
+    final micros =
+        durations
+            .map((duration) => duration.inMicroseconds)
+            .toList(growable: false)
+          ..sort();
+    double percentile(double fraction) {
+      final index = (micros.length * fraction).ceil().clamp(1, micros.length);
+      return micros[index - 1] / 1000;
+    }
+
+    final budgetMicros = frameBudget.inMicroseconds;
+    final overBudget = micros.where((value) => value > budgetMicros).length;
+    return PiliGlassFrameTimingSummary(
+      p50Ms: percentile(0.50),
+      p95Ms: percentile(0.95),
+      p99Ms: percentile(0.99),
+      overBudgetRatio: overBudget / micros.length,
+    );
+  }
+}
+
+/// Performance-build-only frame sampler for the playback detail route.
+///
+/// The first frames are discarded as warm-up. Subsequent batches emit one
+/// aggregate line containing UI/Raster percentiles and over-budget ratios;
+/// there is no per-frame logging or rebuild.
+class PiliGlassPlaybackPerformanceMonitor extends StatefulWidget {
+  const PiliGlassPlaybackPerformanceMonitor({
+    super.key,
+    required this.label,
+    required this.child,
+  });
+
+  final String label;
+  final Widget child;
+
+  @override
+  State<PiliGlassPlaybackPerformanceMonitor> createState() =>
+      _PiliGlassPlaybackPerformanceMonitorState();
+}
+
+class _PiliGlassPlaybackPerformanceMonitorState
+    extends State<PiliGlassPlaybackPerformanceMonitor> {
+  static const int _warmUpFrames = 30;
+  static const int _batchFrames = 360;
+
+  final List<Duration> _buildDurations = <Duration>[];
+  final List<Duration> _rasterDurations = <Duration>[];
+  final List<Duration> _vsyncIntervals = <Duration>[];
+  ui.FlutterView? _view;
+  int? _previousVsync;
+  int _remainingWarmUp = _warmUpFrames;
+  int _batch = 0;
+  double _refreshRate = 60;
+  String _runtimeMode = PiliPlaybackDiagnostics.textureFrameReuseMode;
+
+  @override
+  void initState() {
+    super.initState();
+    if (PiliPlaybackDiagnostics.enabled) {
+      WidgetsBinding.instance.addTimingsCallback(_onTimings);
+    }
+    if (PiliPlaybackDiagnostics.runtimeControls) {
+      _runtimeMode = PiliPlaybackDiagnostics.mode.value;
+      PiliPlaybackDiagnostics.mode.addListener(_onModeChanged);
+    }
+  }
+
+  void _onModeChanged() {
+    _emitBatch(partial: true);
+    _runtimeMode = PiliPlaybackDiagnostics.mode.value;
+    _remainingWarmUp = _warmUpFrames;
+    _previousVsync = null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (PiliPlaybackDiagnostics.enabled) {
+      _view = View.of(context);
+      _updateRefreshRate();
+    }
+  }
+
+  void _updateRefreshRate() {
+    final refreshRate = _view?.display.refreshRate ?? 0;
+    if (refreshRate <= 0 || (refreshRate - _refreshRate).abs() < 0.5) return;
+    // Do not label a mixed-rate batch using the budget at route creation.
+    _buildDurations.clear();
+    _rasterDurations.clear();
+    _vsyncIntervals.clear();
+    _previousVsync = null;
+    _remainingWarmUp = _warmUpFrames;
+    _refreshRate = refreshRate;
+  }
+
+  void _onTimings(List<ui.FrameTiming> timings) {
+    _updateRefreshRate();
+    for (final timing in timings) {
+      if (_remainingWarmUp > 0) {
+        _remainingWarmUp--;
+        continue;
+      }
+      _buildDurations.add(timing.buildDuration);
+      _rasterDurations.add(timing.rasterDuration);
+      final vsync = timing.timestampInMicroseconds(ui.FramePhase.vsyncStart);
+      final previous = _previousVsync;
+      if (previous != null && vsync > previous && vsync - previous < 250000) {
+        _vsyncIntervals.add(Duration(microseconds: vsync - previous));
+      }
+      _previousVsync = vsync;
+      if (_buildDurations.length >= _batchFrames) _emitBatch();
+    }
+  }
+
+  void _emitBatch({bool partial = false}) {
+    if (_buildDurations.isEmpty) return;
+    final budget = Duration(
+      microseconds: (Duration.microsecondsPerSecond / _refreshRate).round(),
+    );
+    final build = PiliGlassFrameTimingSummary.fromDurations(
+      _buildDurations,
+      frameBudget: budget,
+    );
+    final raster = PiliGlassFrameTimingSummary.fromDurations(
+      _rasterDurations,
+      frameBudget: budget,
+    );
+    _batch++;
+    String summary(PiliGlassFrameTimingSummary value) =>
+        'p50=${value.p50Ms.toStringAsFixed(2)}ms,'
+        'p95=${value.p95Ms.toStringAsFixed(2)}ms,'
+        'p99=${value.p99Ms.toStringAsFixed(2)}ms,'
+        'over=${(value.overBudgetRatio * 100).toStringAsFixed(1)}%';
+    debugPrint(
+      '[PILI_PLAYBACK_PERF] variant=${PiliPlaybackDiagnostics.variant} '
+      'mode=$_runtimeMode '
+      'route=${widget.label} batch=$_batch frames=${_buildDurations.length} '
+      'refresh=${_refreshRate.toStringAsFixed(2)}Hz partial=$partial '
+      'ui{${summary(build)}} raster{${summary(raster)}} '
+      'frameIntervalP50=${_vsyncIntervals.isEmpty ? 'n/a' : PiliGlassFrameTimingSummary.fromDurations(_vsyncIntervals, frameBudget: budget).p50Ms.toStringAsFixed(2)}ms',
+    );
+    _buildDurations.clear();
+    _rasterDurations.clear();
+    _vsyncIntervals.clear();
+  }
+
+  @override
+  void dispose() {
+    if (PiliPlaybackDiagnostics.runtimeControls) {
+      PiliPlaybackDiagnostics.mode.removeListener(_onModeChanged);
+    }
+    if (PiliPlaybackDiagnostics.enabled) {
+      WidgetsBinding.instance.removeTimingsCallback(_onTimings);
+      _emitBatch(partial: true);
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!PiliPlaybackDiagnostics.runtimeControls) return widget.child;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        widget.child,
+        Positioned(
+          left: 8,
+          bottom: MediaQuery.viewPaddingOf(context).bottom + 8,
+          child: ValueListenableBuilder<String>(
+            valueListenable: PiliPlaybackDiagnostics.mode,
+            builder: (context, mode, _) => Material(
+              color: Colors.black,
+              borderRadius: BorderRadius.circular(8),
+              child: InkWell(
+                onTap: PiliPlaybackDiagnostics.nextMode,
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Text(
+                    'PERF: $mode',
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
