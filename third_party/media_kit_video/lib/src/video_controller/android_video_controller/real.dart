@@ -1,8 +1,8 @@
-/// This file is a part of media_kit (https://github.com/media-kit/media-kit).
-///
-/// Copyright © 2021 & onwards, Hitesh Kumar Saini <saini123hitesh@gmail.com>.
-/// All rights reserved.
-/// Use of this source code is governed by MIT license that can be found in the LICENSE file.
+// This file is a part of media_kit (https://github.com/media-kit/media-kit).
+//
+// Copyright © 2021 & onwards, Hitesh Kumar Saini <saini123hitesh@gmail.com>.
+// All rights reserved.
+// Use of this source code is governed by MIT license that can be found in the LICENSE file.
 import 'dart:io';
 import 'dart:async';
 import 'dart:collection';
@@ -16,6 +16,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit/ffi/ffi.dart';
 
 import 'package:media_kit_video/src/video_controller/platform_video_controller.dart';
+import 'package:media_kit_video/src/video_controller/android_video_controller/surface_binding_coordinator.dart';
 
 /// {@template android_video_controller}
 ///
@@ -26,6 +27,14 @@ import 'package:media_kit_video/src/video_controller/platform_video_controller.d
 ///
 /// {@endtemplate}
 class AndroidVideoController extends PlatformVideoController {
+  static const String _androidVideoOutputBackend = String.fromEnvironment(
+    'pili.androidVideoOutputBackend',
+    defaultValue: 'surface-texture',
+  );
+  static const bool _surfaceBackendDiagnostics = bool.fromEnvironment(
+    'pili.fullscreenSurfaceBackendDiag',
+  );
+
   /// Whether [AndroidVideoController] is supported on the current platform or not.
   static bool get supported => Platform.isAndroid;
 
@@ -65,6 +74,13 @@ class AndroidVideoController extends PlatformVideoController {
   // ----------------------------------------------
 
   String? _current;
+  bool _producerNeedsBind = false;
+  bool _disposed = false;
+  final AndroidSurfaceBindingCoordinator _surfaceBinding =
+      AndroidSurfaceBindingCoordinator();
+
+  bool get _usesSurfaceProducer =>
+      _androidVideoOutputBackend == 'surface-producer';
 
   /// {@macro android_video_controller}
   AndroidVideoController._(super.player, super.configuration) {
@@ -80,6 +96,7 @@ class AndroidVideoController extends PlatformVideoController {
         calloc.free(name.cast());
         mpv.mpv_free(path.cast());
 
+        if (_disposed) return;
         if (_current != current) {
           _current = current;
           // It is important to use a new android.view.Surface each time a new video-output is created because: https://stackoverflow.com/a/21564236
@@ -88,13 +105,33 @@ class AndroidVideoController extends PlatformVideoController {
 
           // Create a new android.view.Surface & obtain object reference to it.
           // NOTE: Previous android.view.Surface & object reference is internally released/destroyed by the method.
+          if (_usesSurfaceProducer) {
+            _detachPlayerSurface();
+          }
+          final generation = _usesSurfaceProducer
+              ? _surfaceBinding.beginUpdate()
+              : null;
           final data = await _channel.invokeMethod(
             'VideoOutputManager.CreateSurface',
-            {'handle': ctx.address.toString()},
+            {
+              'handle': ctx.address.toString(),
+              'forceNew': _usesSurfaceProducer,
+            },
           );
           debugPrint(data.toString());
+          if (generation != null && !_surfaceBinding.isCurrent(generation)) {
+            _logSurface('new-surface-stale', 'generation=$generation');
+            return;
+          }
           // Save the android.view.Surface object reference for usage inside player.stream.videoParams.listen.
-          _wid = data['wid'];
+          _wid = _readWid(data);
+          if (_usesSurfaceProducer) {
+            _producerNeedsBind = true;
+            _logSurface(
+              'new-surface-ready',
+              'generation=$generation nativeGeneration=${data['generation']}',
+            );
+          }
         }
 
         // By default, android.view.Surface has a size of 1x1. If we assign --wid here, libmpv will internally start rendering & the first frame will be drawn as a solid color: https://github.com/media-kit/media-kit/issues/339
@@ -115,6 +152,14 @@ class AndroidVideoController extends PlatformVideoController {
       });
     });
     player.onUnloadHooks.add(() {
+      if (_usesSurfaceProducer) {
+        return _lock.synchronized(() async {
+          _surfaceBinding.invalidate();
+          _producerNeedsBind = true;
+          _detachPlayerSurface();
+          _logSurface('unloaded', 'generation=${_surfaceBinding.generation}');
+        });
+      }
       return _lock.synchronizedSync(() {
         // Release any references to current android.view.Surface.
         //
@@ -135,6 +180,9 @@ class AndroidVideoController extends PlatformVideoController {
 
     _subscription = player.stream.videoParams.listen(
       (event) => _lock.synchronized(() async {
+        if (_usesSurfaceProducer) {
+          _logSurface('video-params', event.toString());
+        }
         if (const [0, null].contains(event.dw) ||
             const [0, null].contains(event.dh) ||
             _wid == null) {
@@ -152,23 +200,41 @@ class AndroidVideoController extends PlatformVideoController {
           height = event.dw ?? 0;
         }
 
+        if (_usesSurfaceProducer &&
+            _surfaceBinding.shouldIgnoreTransitionalSize(
+              width: width,
+              height: height,
+              pixelFormat: event.pixelformat,
+              needsInitialBind: _producerNeedsBind,
+            )) {
+          _logSurface(
+            'transitional-size-ignored',
+            'format=${event.pixelformat} size=${width}x$height '
+                'generation=${_surfaceBinding.generation}',
+          );
+          return;
+        }
+
         rect.value = Rect.zero;
         try {
           if (vo == 'gpu') {
-            // NOTE: Only required for --vo=gpu
-            // With --vo=gpu, we need to update the android.graphics.SurfaceTexture size & notify libmpv to re-create vo.
-            // In native Android, this kind of rendering is done with android.view.SurfaceView + android.view.SurfaceHolder, which offers onSurfaceChanged to handle this.
-            await _channel
-                .invokeMethod('VideoOutputManager.SetSurfaceTextureSize', {
-                  'handle': player.handle.toString(),
-                  'width': width.toString(),
-                  'height': height.toString(),
-                });
+            if (_usesSurfaceProducer) {
+              await _configureSurfaceProducer(width, height);
+            } else {
+              // NOTE: Only required for --vo=gpu
+              // With --vo=gpu, we need to update the android.graphics.SurfaceTexture size & notify libmpv to re-create vo.
+              await _channel
+                  .invokeMethod('VideoOutputManager.SetSurfaceTextureSize', {
+                    'handle': player.handle.toString(),
+                    'width': width.toString(),
+                    'height': height.toString(),
+                  });
 
-            // ----------------------------------------------
-            player.setOption('android-surface-size', '${width}x$height');
-            player.setOption('wid', _wid.toString());
-            player.setOption('vo', 'gpu');
+              // ----------------------------------------------
+              player.setOption('android-surface-size', '${width}x$height');
+              player.setOption('wid', _wid.toString());
+              player.setOption('vo', 'gpu');
+            }
           }
           // ----------------------------------------------
         } catch (exception, stacktrace) {
@@ -185,11 +251,88 @@ class AndroidVideoController extends PlatformVideoController {
     );
   }
 
+  Future<void> _configureSurfaceProducer(int width, int height) async {
+    final resize = _surfaceBinding.needsSize(width, height);
+    if (!resize && !_producerNeedsBind) {
+      _logSurface(
+        'size-reused',
+        'generation=${_surfaceBinding.generation} size=${width}x$height',
+      );
+      return;
+    }
+
+    final generation = _surfaceBinding.beginUpdate();
+    final result = await _surfaceBinding.apply(
+      generation: generation,
+      width: width,
+      height: height,
+      stopOutput: _detachPlayerSurface,
+      acquireSurface: () async {
+        if (!resize) return _wid;
+        final data = await _channel
+            .invokeMethod('VideoOutputManager.SetSurfaceProducerSize', {
+              'handle': player.handle.toString(),
+              'width': width.toString(),
+              'height': height.toString(),
+            });
+        _logSurface(
+          'native-size-ready',
+          'generation=$generation nativeGeneration=${data['generation']} '
+              'size=${width}x$height',
+        );
+        return _readWid(data);
+      },
+      bindOutput: (wid) {
+        player.setOption('android-surface-size', '${width}x$height');
+        player.setOption('wid', wid.toString());
+        player.setOption('vo', 'gpu');
+      },
+    );
+    if (!result.applied) {
+      _logSurface('bind-stale', 'generation=$generation');
+      return;
+    }
+    _wid = result.wid;
+    _producerNeedsBind = false;
+    _logSurface(
+      'bound',
+      'generation=$generation wid=$_wid size=${width}x$height',
+    );
+  }
+
+  void _detachPlayerSurface() {
+    player.setOption('vo', 'null');
+    player.setOption('wid', '0');
+  }
+
+  int _readWid(dynamic data) {
+    final value = data is Map ? data['wid'] : null;
+    if (value is int && value != 0) return value;
+    throw StateError(
+      '$_androidVideoOutputBackend failed to create a valid video Surface.',
+    );
+  }
+
+  void _logSurface(String event, [String details = '']) {
+    if (!_surfaceBackendDiagnostics) return;
+    debugPrint(
+      '[MEDIA_KIT_SURFACE_DIAG] backend=$_androidVideoOutputBackend '
+      'event=$event${details.isEmpty ? '' : ' $details'}',
+    );
+  }
+
   /// {@macro android_video_controller}
   static Future<PlatformVideoController> create(
     Player player,
     VideoControllerConfiguration configuration,
   ) async {
+    if (_androidVideoOutputBackend != 'surface-texture' &&
+        _androidVideoOutputBackend != 'surface-producer') {
+      throw UnsupportedError(
+        'Unsupported Android video output backend: '
+        '$_androidVideoOutputBackend',
+      );
+    }
     // Retrieve the native handle of the [Player].
     final handle = player.handle;
     // Return the existing [VideoController] if it's already created.
@@ -208,6 +351,8 @@ class AndroidVideoController extends PlatformVideoController {
 
     final data = await _channel.invokeMethod('VideoOutputManager.Create', {
       'handle': handle.toString(),
+      'backend': _androidVideoOutputBackend,
+      'diagnostics': _surfaceBackendDiagnostics,
     });
     debugPrint(data.toString());
 
@@ -261,13 +406,21 @@ class AndroidVideoController extends PlatformVideoController {
 
   /// Disposes the instance. Releases allocated resources back to the system.
   Future<void> _dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+    _surfaceBinding.dispose();
     // Dispose the [StreamSubscription]s.
     await _subscription?.cancel();
     // Release the native resources.
     final handle = player.handle;
     _controllers.remove(handle);
-    await _channel.invokeMethod('VideoOutputManager.Dispose', {
-      'handle': handle.toString(),
+    await _lock.synchronized(() async {
+      if (_usesSurfaceProducer) {
+        _detachPlayerSurface();
+      }
+      await _channel.invokeMethod('VideoOutputManager.Dispose', {
+        'handle': handle.toString(),
+      });
     });
   }
 

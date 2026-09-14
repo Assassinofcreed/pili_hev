@@ -42,12 +42,13 @@ class _HomePageState extends CommonPageState<HomePage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final liquidSidebar = PiliGlass.enabled && !_mainController.useBottomNav;
     final liquidPortrait =
         PiliGlass.enabled &&
-        !_mainController.useSideBar &&
+        _mainController.useBottomNav &&
         MediaQuery.sizeOf(context).isPortrait;
     Widget tabBar;
-    if (_homeController.tabs.length > 1) {
+    if (_homeController.tabs.length > 1 || liquidSidebar) {
       final labels = _homeController.tabs.map((e) => e.label).toList();
       void onTap(int index) {
         feedBack();
@@ -57,13 +58,14 @@ class _HomePageState extends CommonPageState<HomePage>
       }
 
       final tabs = SizedBox(
-        height: 42,
+        height: liquidSidebar ? 48 : 42,
         width: double.infinity,
         child: PiliGlassTabBar(
           controller: _homeController.tabController,
           labels: labels,
-          height: 42,
-          padding: 5,
+          height: liquidSidebar ? 48 : 42,
+          padding: liquidSidebar ? 4 : 5,
+          compact: liquidSidebar,
           onTap: onTap,
           current: TabBar(
             controller: _homeController.tabController,
@@ -80,7 +82,7 @@ class _HomePageState extends CommonPageState<HomePage>
       tabBar = Padding(
         padding: EdgeInsets.fromLTRB(
           liquidPortrait ? 8 : 0,
-          liquidPortrait ? 0 : 4,
+          liquidPortrait || liquidSidebar ? 0 : 4,
           liquidPortrait ? 8 : 0,
           liquidPortrait ? 6 : 0,
         ),
@@ -104,6 +106,32 @@ class _HomePageState extends CommonPageState<HomePage>
         children: _homeController.tabs.map((e) => e.page).toList(),
       ),
     );
+
+    if (liquidSidebar) {
+      final parentInsets = MainChromeInsets.of(context);
+      return MainChromeInsets(
+        insets: MainChromeInsets.merge(
+          parentInsets,
+          const EdgeInsets.only(
+            top: PiliGlassSidebarPageHeader.contentClearance,
+          ),
+        ),
+        child: MainChromeSafeArea(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              pages,
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: PiliGlassSidebarPageHeader(categories: tabBar),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     if (liquidPortrait) {
       final parentInsets = MainChromeInsets.of(context);

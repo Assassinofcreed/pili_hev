@@ -302,6 +302,7 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
     final controller = widget.liveController;
     showModalBottomSheet(
       context: context,
+      useMaterialUISurface: true,
       useSafeArea: true,
       isScrollControlled: true,
       constraints: BoxConstraints(

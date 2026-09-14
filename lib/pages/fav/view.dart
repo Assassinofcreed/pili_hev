@@ -10,6 +10,7 @@ import 'package:PiliPlus/pages/fav/main_tab_controller.dart';
 import 'package:PiliPlus/pages/fav/topic/controller.dart';
 import 'package:PiliPlus/pages/fav/video/controller.dart';
 import 'package:PiliPlus/pages/fav_folder_sort/view.dart';
+import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/pages/main/main_tab_action_controller.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -84,12 +85,16 @@ class _FavPageState extends State<FavPage> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final useLiquidGlass = PiliGlass.enabled;
+    final liquidSidebar =
+        useLiquidGlass &&
+        widget.isMainTab &&
+        !Get.find<MainController>().useBottomNav;
     final appBarPrimary = PiliGlass.primaryForMainTab(
       context,
       isMainTab: widget.isMainTab,
     );
     final actions = _buildActions();
-    final tabBar = _buildTabBar();
+    final tabBar = _buildTabBar(compact: liquidSidebar);
     final currentAppBar = AppBar(
       primary: !widget.isMainTab,
       centerTitle: false,
@@ -97,7 +102,9 @@ class _FavPageState extends State<FavPage> with SingleTickerProviderStateMixin {
       title: const Text('我的收藏'),
       actions: actions,
     );
-    final topClearance = useLiquidGlass
+    final topClearance = liquidSidebar
+        ? PiliGlassSidebarPageHeader.contentClearance
+        : useLiquidGlass
         ? PiliGlass.appBarClearance(
             context,
             primary: appBarPrimary,
@@ -111,16 +118,29 @@ class _FavPageState extends State<FavPage> with SingleTickerProviderStateMixin {
 
     return SimpleScaffold(
       extendBodyBehindAppBar: useLiquidGlass,
-      appBar: PiliGlassAppBar(
-        current: currentAppBar,
-        primary: appBarPrimary,
-        centerTitle: false,
-        titleSpacing: widget.isMainTab ? 24 : null,
-        title: const Text('我的收藏'),
-        actions: actions,
-        bottom: tabBar,
-        bottomHeight: kTextTabBarHeight,
-      ),
+      appBar: liquidSidebar
+          ? PreferredSize(
+              preferredSize: const Size.fromHeight(
+                PiliGlassSidebarPageHeader.panelHeight +
+                    PiliGlassSidebarPageHeader.verticalMargin * 2,
+              ),
+              child: MainChromeSafeArea(
+                child: PiliGlassSidebarPageHeader(
+                  categories: tabBar,
+                  actions: actions,
+                ),
+              ),
+            )
+          : PiliGlassAppBar(
+              current: currentAppBar,
+              primary: appBarPrimary,
+              centerTitle: false,
+              titleSpacing: widget.isMainTab ? 24 : null,
+              title: const Text('我的收藏'),
+              actions: actions,
+              bottom: tabBar,
+              bottomHeight: kTextTabBarHeight,
+            ),
       body: useLiquidGlass
           ? MainChromeInsets(
               insets: MainChromeInsets.merge(
@@ -140,7 +160,7 @@ class _FavPageState extends State<FavPage> with SingleTickerProviderStateMixin {
     );
   }
 
-  Widget _buildTabBar() {
+  Widget _buildTabBar({bool compact = false}) {
     final labels = FavTabType.values.map((item) => item.title).toList();
     void onTap(int index) {
       try {
@@ -164,6 +184,9 @@ class _FavPageState extends State<FavPage> with SingleTickerProviderStateMixin {
       controller: _tabController,
       labels: labels,
       onTap: onTap,
+      compact: compact,
+      height: compact ? 48 : kTextTabBarHeight,
+      padding: compact ? 4 : 5,
       current: TabBar(
         controller: _tabController,
         isScrollable: true,

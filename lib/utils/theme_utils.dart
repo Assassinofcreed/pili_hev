@@ -1,5 +1,6 @@
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/theme/pili_glass_theme.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/font_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -61,7 +62,10 @@ abstract final class ThemeUtils {
     final theme = ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      extensions: [PiliGlassTheme.fromColorScheme(colorScheme)],
+      extensions: [
+        PiliGlassTheme.fromColorScheme(colorScheme),
+        const MaterialUISurfaceTheme(builder: buildPiliGlassMaterialSurface),
+      ],
       fontFamily: fontFamily,
       textTheme: textTheme,
       appBarTheme: AppBarTheme(

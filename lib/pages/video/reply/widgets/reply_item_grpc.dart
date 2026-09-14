@@ -103,6 +103,7 @@ class ReplyItemGrpc extends StatelessWidget {
 
     void showMore() => showModalBottomSheet(
       context: context,
+      useMaterialUISurface: true,
       useSafeArea: true,
       isScrollControlled: true,
       constraints: BoxConstraints(
@@ -597,6 +598,7 @@ class ReplyItemGrpc extends StatelessWidget {
                 }
                 void showMore() => showModalBottomSheet(
                   context: context,
+                  useMaterialUISurface: true,
                   useSafeArea: true,
                   isScrollControlled: true,
                   constraints: BoxConstraints(

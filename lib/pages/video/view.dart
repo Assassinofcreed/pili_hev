@@ -2,6 +2,7 @@ import 'dart:async' show StreamSubscription, Timer, unawaited;
 import 'dart:io' show Platform;
 import 'dart:math';
 
+import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/custom_icon.dart';
@@ -56,7 +57,9 @@ import 'package:PiliPlus/plugin/pl_player/models/fullscreen_mode.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/pili_video_draw_policy.dart';
 import 'package:PiliPlus/plugin/pl_player/view/view.dart';
+import 'package:PiliPlus/plugin/pl_player/widgets/pili_filtered_video_surface.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/services/shutdown_timer_service.dart'
     show shutdownTimerService;
@@ -82,6 +85,24 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
 
+class _LandscapeFullscreenFilteredInput {
+  const _LandscapeFullscreenFilteredInput({
+    required this.guard,
+    required this.description,
+    required this.fit,
+    required this.flipX,
+    required this.flipY,
+    required this.child,
+  });
+
+  final FullscreenFilteredScaleGuard guard;
+  final PiliVideoDrawDescription description;
+  final BoxFit fit;
+  final bool flipX;
+  final bool flipY;
+  final Widget child;
+}
+
 class VideoDetailPageV extends StatefulWidget {
   const VideoDetailPageV({super.key});
 
@@ -96,7 +117,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         WidgetsBindingObserver,
         TickerProviderStateMixin {
   final heroTag = Get.arguments['heroTag'];
-  final String? seamlessTransitionTag = Get.arguments['seamlessTransitionTag'];
+  final String? seamlessTransitionTag =
+      PiliPlaybackDiagnostics.disableSeamlessEntry
+      ? null
+      : Get.arguments['seamlessTransitionTag'];
   bool _mountSeamlessPlayer = false;
   bool _showSeamlessSnapshot = false;
   bool _seamlessDeferredContentReady = false;
@@ -117,6 +141,17 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   Rect? _landscapeFullscreenOverlaySource;
   Rect? _landscapeFullscreenOverlayTarget;
   bool _landscapeFullscreenOverlayTargetFullscreen = false;
+  VideoController? _landscapeFullscreenFilteredController;
+  FullscreenFilteredScaleGuard? _landscapeFullscreenFilteredGuard;
+  BoxFit? _landscapeFullscreenFilteredFit;
+  bool _landscapeFullscreenFilteredFlipX = false;
+  bool _landscapeFullscreenFilteredFlipY = false;
+  Widget? _landscapeFullscreenFilteredInput;
+  PiliVideoDrawDescription? _landscapeFullscreenFilteredDescription;
+  PiliVideoDrawDescriptionController? _landscapeVideoDrawDescription;
+  Worker? _landscapeVideoFitWorker;
+  String? _lastLandscapeStableDrawLog;
+  late final PiliVideoDrawStrategy _landscapeVideoDrawStrategy;
 
   late final VideoDetailController videoDetailController;
   late final VideoReplyController _videoReplyController;
@@ -144,6 +179,12 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   bool get pipNoDanmaku =>
       videoDetailController.plPlayerController.pipNoDanmaku;
+
+  bool get _useFilteredAllStates =>
+      _landscapeVideoDrawStrategy.usesSharedDescription;
+
+  bool get _useFilteredOverlay =>
+      _landscapeVideoDrawStrategy.usesFilteredOverlay;
 
   bool isShowing = true;
 
@@ -185,7 +226,26 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
     PlPlayerController.setPlayCallBack(playCallBack);
     videoDetailController = Get.put(VideoDetailController(), tag: heroTag);
+    _landscapeVideoDrawStrategy = PiliVideoDrawPolicy.resolve(
+      isAndroid: Platform.isAndroid,
+      liquidEdition: BuildConfig.liquidEdition,
+      horizontalSeamlessLayout: videoDetailController.horizontalScreen,
+      diagnosticOverride: PiliPlaybackDiagnostics.overridesVideoDrawStrategy,
+      diagnosticUsesFilteredOverlay:
+          PiliPlaybackDiagnostics.useFilteredFullscreenScale,
+      diagnosticUsesSharedDescription:
+          PiliPlaybackDiagnostics.useFilteredAllStates,
+    );
     if (videoDetailController.horizontalScreen) {
+      if (_useFilteredAllStates) {
+        _landscapeVideoDrawDescription = PiliVideoDrawDescriptionController(
+          onChanged: _handleLandscapeVideoDrawDescriptionChanged,
+        );
+        _landscapeVideoFitWorker = ever(
+          videoDetailController.plPlayerController.videoFit,
+          (_) => _syncLandscapeVideoDrawDescription(),
+        );
+      }
       final fullScreen = videoDetailController.plPlayerController.isFullScreen;
       _landscapeFullscreenTransition = AnimationController(
         vsync: this,
@@ -467,6 +527,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   void dispose() {
     _cancelLandscapeFullscreenSubscription();
     _removeLandscapeFullscreenOverlay();
+    _landscapeVideoFitWorker?.dispose();
+    _landscapeVideoDrawDescription?.dispose();
     _landscapeFullscreenOverlayTransition?.dispose();
     _landscapeVideoTransformation?.dispose();
     _landscapeFullscreenTransition?.dispose();
@@ -608,7 +670,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
     final size = MediaQuery.sizeOf(context);
     maxWidth = size.width;
-    if (_landscapeFullscreenViewport case final previousSize?
+    final previousFullscreenViewport = _landscapeFullscreenViewport;
+    final activeOverlayRect = _currentLandscapeFullscreenOverlayRect;
+    if (previousFullscreenViewport case final previousSize?
         when previousSize != size && _isLandscapeFullscreenOverlayActive) {
       _syncLandscapeFullscreenLayout(
         targetFullscreen: isFullScreen,
@@ -616,12 +680,23 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       );
     }
     _landscapeFullscreenViewport = size;
+    if (previousFullscreenViewport != size) {
+      _logLandscapeFullscreen(
+        'viewport-changed',
+        targetFullscreen: isFullScreen,
+        source: activeOverlayRect,
+        details:
+            'previousViewport=${previousFullscreenViewport == null ? 'null' : '${previousFullscreenViewport.width.toStringAsFixed(1)}x${previousFullscreenViewport.height.toStringAsFixed(1)}'} '
+            'overlayWasActive=${activeOverlayRect != null}',
+      );
+    }
     maxHeight = size.height;
     isWindowMode = MaxScreenSize.isWindowMode(
       width: maxWidth * videoDetailController.uiScale,
       height: maxHeight * videoDetailController.uiScale,
     );
     videoDetailController.plPlayerController.screenRatio = maxHeight / maxWidth;
+    _syncLandscapeVideoDrawDescription();
 
     final shortestSide = size.shortestSide;
     final minVideoHeight = shortestSide / Style.aspectRatio16x9;
@@ -1015,14 +1090,130 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           );
   }
 
+  String _landscapeFullscreenDiagnosticRect(Rect? rect) {
+    if (rect == null) return 'null';
+    return '${rect.left.toStringAsFixed(1)},${rect.top.toStringAsFixed(1)},'
+        '${rect.width.toStringAsFixed(1)}x${rect.height.toStringAsFixed(1)}';
+  }
+
+  void _syncLandscapeVideoDrawDescription() {
+    final descriptionController = _landscapeVideoDrawDescription;
+    if (descriptionController == null || !mounted) return;
+    final playerController = videoDetailController.plPlayerController;
+    descriptionController.bind(
+      controller: playerController.videoController,
+      devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+      aspectRatio: playerController.videoFit.value.aspectRatio,
+    );
+  }
+
+  void _handleLandscapeVideoDrawDescriptionChanged(
+    PiliVideoDrawDescription? description,
+  ) {
+    _logLandscapeFullscreen(
+      'draw-description-changed',
+      targetFullscreen: isFullScreen,
+      source: _currentLandscapeFullscreenOverlayRect,
+      details: description?.diagnosticLabel ?? 'description=null',
+    );
+    if (!_isLandscapeFullscreenOverlayActive) return;
+    final captured = _landscapeFullscreenFilteredDescription;
+    if (captured != null && captured != description) {
+      final entry = _landscapeFullscreenOverlayEntry;
+      if (entry != null) {
+        _finishLandscapeFullscreenOverlay(
+          entry,
+          reason: 'shared-draw-description-changed',
+        );
+      }
+    }
+  }
+
+  void _logLandscapeStableDraw({
+    required double width,
+    required double height,
+  }) {
+    final description = _landscapeVideoDrawDescription?.value;
+    if (description == null) return;
+    final details =
+        'location=${isFullScreen ? 'fullscreen' : 'embedded'} '
+        'output=${width.toStringAsFixed(1)}x${height.toStringAsFixed(1)} '
+        '${description.diagnosticLabel}';
+    if (_lastLandscapeStableDrawLog == details) return;
+    _lastLandscapeStableDrawLog = details;
+    _logLandscapeFullscreen(
+      'stable-draw',
+      targetFullscreen: isFullScreen,
+      details: details,
+    );
+  }
+
+  void _logLandscapeFullscreen(
+    String event, {
+    required bool targetFullscreen,
+    Rect? source,
+    Rect? target,
+    String details = '',
+  }) {
+    if (!PiliPlaybackDiagnostics.enabled) return;
+    final controller = videoDetailController.plPlayerController.videoController;
+    final viewport = _landscapeFullscreenViewport;
+    PiliPlaybackDiagnostics.logFullscreen(
+      event,
+      'targetFullscreen=$targetFullscreen '
+      'textureId=${controller?.id.value} '
+      'textureRect=${controller?.rect.value} '
+      'viewport=${viewport == null ? 'null' : '${viewport.width.toStringAsFixed(1)}x${viewport.height.toStringAsFixed(1)}'} '
+      'source=${_landscapeFullscreenDiagnosticRect(source)} '
+      'target=${_landscapeFullscreenDiagnosticRect(target)}'
+      '${details.isEmpty ? '' : ' $details'}',
+    );
+  }
+
   void _startLandscapeFullscreenTransition(bool targetFullscreen) {
     final layoutTransition = _landscapeFullscreenTransition;
     if (!mounted || layoutTransition == null) {
       return;
     }
+    _logLandscapeFullscreen(
+      'request',
+      targetFullscreen: targetFullscreen,
+      source: _currentLandscapeFullscreenOverlayRect,
+      details:
+          'routeActive=$_isLandscapeFullscreenRouteActive portrait=$isPortrait '
+          'pip=${videoDetailController.plPlayerController.isPipMode}',
+    );
     if (!_isLandscapeFullscreenRouteActive ||
         isPortrait ||
         videoDetailController.plPlayerController.isPipMode) {
+      _logLandscapeFullscreen(
+        'direct-layout-fallback',
+        targetFullscreen: targetFullscreen,
+        details: 'reason=inactive-or-unsupported-layout',
+      );
+      _syncLandscapeFullscreenLayout(targetFullscreen: targetFullscreen);
+      return;
+    }
+    if (!PiliPlaybackDiagnostics.fullscreenTextureOverlay) {
+      if (PiliPlaybackDiagnostics.enabled &&
+          PiliPlaybackDiagnostics.variant ==
+              'fullscreen-single-texture-animated') {
+        _logLandscapeFullscreen(
+          'single-texture-animation',
+          targetFullscreen: targetFullscreen,
+        );
+        layoutTransition.animateTo(
+          targetFullscreen ? 1 : 0,
+          duration: seamlessVideoTransitionDuration,
+          curve: seamlessVideoTransitionCurve,
+        );
+        return;
+      }
+      _logLandscapeFullscreen(
+        'direct-layout-diagnostic',
+        targetFullscreen: targetFullscreen,
+        details: 'reason=fullscreen-texture-overlay-disabled',
+      );
       _syncLandscapeFullscreenLayout(targetFullscreen: targetFullscreen);
       return;
     }
@@ -1036,6 +1227,33 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         source == null ||
         source.isEmpty ||
         videoController == null) {
+      _logLandscapeFullscreen(
+        'direct-layout-fallback',
+        targetFullscreen: targetFullscreen,
+        source: source,
+        details:
+            'reason=missing-transition-input overlay=${overlay != null} '
+            'videoController=${videoController != null}',
+      );
+      _syncLandscapeFullscreenLayout(targetFullscreen: targetFullscreen);
+      return;
+    }
+
+    if (_useFilteredAllStates) {
+      _syncLandscapeVideoDrawDescription();
+    }
+    final filteredInput = _useFilteredOverlay
+        ? _captureLandscapeFullscreenFilteredInput(videoController)
+        : null;
+    if (_useFilteredOverlay && filteredInput == null) {
+      _logLandscapeFullscreen(
+        'filtered-scale-fallback',
+        targetFullscreen: targetFullscreen,
+        source: source,
+        details: 'reason=invalid-video-output',
+      );
+    }
+    if (_useFilteredAllStates && filteredInput == null) {
       _syncLandscapeFullscreenLayout(targetFullscreen: targetFullscreen);
       return;
     }
@@ -1044,6 +1262,17 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     _landscapeFullscreenOverlaySource = source;
     _landscapeFullscreenOverlayTarget = null;
     _landscapeFullscreenOverlayTargetFullscreen = targetFullscreen;
+    if (filteredInput case final input?) {
+      _landscapeFullscreenFilteredController = videoController;
+      _landscapeFullscreenFilteredGuard = input.guard;
+      _landscapeFullscreenFilteredDescription = input.description;
+      _landscapeFullscreenFilteredFit = input.fit;
+      _landscapeFullscreenFilteredFlipX = input.flipX;
+      _landscapeFullscreenFilteredFlipY = input.flipY;
+      _landscapeFullscreenFilteredInput = input.child;
+      videoController.id.addListener(_handleLandscapeFilteredVideoOutput);
+      videoController.rect.addListener(_handleLandscapeFilteredVideoOutput);
+    }
     layoutTransition.value = targetFullscreen ? 1 : 0;
 
     final entry = OverlayEntry(
@@ -1051,10 +1280,15 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     );
     _landscapeFullscreenOverlayEntry = entry;
     overlay.insert(entry);
+    _logLandscapeFullscreen(
+      'overlay-inserted',
+      targetFullscreen: targetFullscreen,
+      source: source,
+    );
     setState(() {});
     _landscapeFullscreenOverlayCleanupTimer = Timer(
       _landscapeFullscreenOverlayTimeout,
-      () => _finishLandscapeFullscreenOverlay(entry),
+      () => _finishLandscapeFullscreenOverlay(entry, reason: 'timeout'),
     );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1065,44 +1299,166 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         final target = _landscapePlayerRectInOverlay(overlay);
         final transition = _landscapeFullscreenOverlayTransition;
         if (target == null || target.isEmpty || transition == null) {
-          _finishLandscapeFullscreenOverlay(entry);
+          _finishLandscapeFullscreenOverlay(
+            entry,
+            reason: 'missing-overlay-target',
+          );
           return;
         }
         _landscapeFullscreenOverlayTarget = target;
+        _logLandscapeFullscreen(
+          'overlay-animation-start',
+          targetFullscreen: targetFullscreen,
+          source: source,
+          target: target,
+        );
         entry.markNeedsBuild();
         transition.stop();
         transition
             .forward(from: 0)
             .whenCompleteOrCancel(
-              () => _finishLandscapeFullscreenOverlay(entry),
+              () => _finishLandscapeFullscreenOverlay(
+                entry,
+                reason: transition.status == AnimationStatus.completed
+                    ? 'animation-complete'
+                    : 'animation-cancelled',
+              ),
             );
       } catch (error, stackTrace) {
         if (kDebugMode) {
           debugPrint('landscape fullscreen transition: $error');
           debugPrintStack(stackTrace: stackTrace);
         }
-        _finishLandscapeFullscreenOverlay(entry);
+        _finishLandscapeFullscreenOverlay(entry, reason: 'exception');
       }
     });
   }
 
-  void _finishLandscapeFullscreenOverlay(OverlayEntry entry) {
+  void _finishLandscapeFullscreenOverlay(
+    OverlayEntry entry, {
+    required String reason,
+  }) {
     if (_landscapeFullscreenOverlayEntry != entry) {
       return;
     }
+    _logLandscapeFullscreen(
+      'overlay-finished',
+      targetFullscreen: isFullScreen,
+      source: _landscapeFullscreenOverlaySource,
+      target: _landscapeFullscreenOverlayTarget,
+      details: 'reason=$reason',
+    );
     _syncLandscapeFullscreenLayout(targetFullscreen: isFullScreen);
   }
 
   void _removeLandscapeFullscreenOverlay() {
     final entry = _landscapeFullscreenOverlayEntry;
+    if (entry != null) {
+      _logLandscapeFullscreen(
+        'overlay-removed',
+        targetFullscreen: _landscapeFullscreenOverlayTargetFullscreen,
+        source: _landscapeFullscreenOverlaySource,
+        target: _landscapeFullscreenOverlayTarget,
+      );
+    }
     _landscapeFullscreenOverlayCleanupTimer?.cancel();
     _landscapeFullscreenOverlayCleanupTimer = null;
     _landscapeFullscreenOverlayEntry = null;
     _landscapeFullscreenOverlaySource = null;
     _landscapeFullscreenOverlayTarget = null;
     _landscapeFullscreenOverlayTargetFullscreen = false;
+    final filteredController = _landscapeFullscreenFilteredController;
+    filteredController?.id.removeListener(_handleLandscapeFilteredVideoOutput);
+    filteredController?.rect.removeListener(
+      _handleLandscapeFilteredVideoOutput,
+    );
+    _landscapeFullscreenFilteredController = null;
+    _landscapeFullscreenFilteredGuard = null;
+    _landscapeFullscreenFilteredDescription = null;
+    _landscapeFullscreenFilteredFit = null;
+    _landscapeFullscreenFilteredFlipX = false;
+    _landscapeFullscreenFilteredFlipY = false;
+    _landscapeFullscreenFilteredInput = null;
     _landscapeFullscreenOverlayTransition?.stop();
     entry?.remove();
+  }
+
+  _LandscapeFullscreenFilteredInput? _captureLandscapeFullscreenFilteredInput(
+    VideoController controller,
+  ) {
+    final textureId = controller.id.value;
+    final videoRect = controller.rect.value;
+    final viewportSize = _landscapeFullscreenViewport;
+    if (textureId == null ||
+        videoRect == null ||
+        videoRect.isEmpty ||
+        viewportSize == null ||
+        viewportSize.isEmpty) {
+      return null;
+    }
+    final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
+    if (!devicePixelRatio.isFinite || devicePixelRatio <= 0) {
+      return null;
+    }
+    final plPlayerController = videoDetailController.plPlayerController;
+    final videoFit = plPlayerController.videoFit.value;
+    final directDescription = PiliVideoDrawDescription.resolve(
+      textureId: textureId,
+      videoRect: videoRect,
+      devicePixelRatio: devicePixelRatio,
+      aspectRatio: videoFit.aspectRatio,
+    );
+    final description = _useFilteredAllStates
+        ? _landscapeVideoDrawDescription?.value
+        : directDescription;
+    if (description == null ||
+        description.textureId != textureId ||
+        description.videoRect != videoRect ||
+        description.devicePixelRatio != devicePixelRatio ||
+        description.aspectRatio != videoFit.aspectRatio) {
+      return null;
+    }
+    return _LandscapeFullscreenFilteredInput(
+      guard: FullscreenFilteredScaleGuard(
+        textureId: textureId,
+        videoRect: videoRect,
+        viewportSize: viewportSize,
+      ),
+      description: description,
+      fit: videoFit.boxFit,
+      flipX: plPlayerController.flipX.value,
+      flipY: plPlayerController.flipY.value,
+      child: SimpleVideo(
+        controller: controller,
+        fill: Colors.black,
+        aspectRatio: videoFit.aspectRatio,
+      ),
+    );
+  }
+
+  void _handleLandscapeFilteredVideoOutput() {
+    final entry = _landscapeFullscreenOverlayEntry;
+    final controller = _landscapeFullscreenFilteredController;
+    final guard = _landscapeFullscreenFilteredGuard;
+    if (entry == null || controller == null || guard == null) return;
+    if (guard.matches(
+      textureId: controller.id.value,
+      videoRect: controller.rect.value,
+      viewportSize: _landscapeFullscreenViewport,
+    )) {
+      return;
+    }
+    _logLandscapeFullscreen(
+      'filtered-scale-invalidated',
+      targetFullscreen: isFullScreen,
+      source: _landscapeFullscreenOverlaySource,
+      target: _landscapeFullscreenOverlayTarget,
+      details: 'reason=video-output-changed',
+    );
+    _finishLandscapeFullscreenOverlay(
+      entry,
+      reason: 'filtered-video-output-changed',
+    );
   }
 
   Widget _buildLandscapeFullscreenOverlay() {
@@ -1120,9 +1476,19 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
             final progress = target == null
                 ? 0.0
                 : _landscapeFullscreenMotionProgress(transition.value);
-            final rect = target == null
+            var rect = target == null
                 ? source
                 : Rect.lerp(source, target, progress)!;
+            if (PiliPlaybackDiagnostics.enabled &&
+                PiliPlaybackDiagnostics.variant ==
+                    'fullscreen-overlay-fixed-size') {
+              rect = Rect.fromLTWH(
+                rect.left,
+                rect.top,
+                source.width,
+                source.height,
+              );
+            }
             final scrimOpacity = _landscapeFullscreenOverlayTargetFullscreen
                 ? 1.0
                 : 1.0 - progress;
@@ -1134,7 +1500,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                 ),
                 Positioned.fromRect(
                   rect: rect,
-                  child: _buildLandscapeFullscreenTexture(),
+                  child: _buildLandscapeFullscreenTexture(rect.size),
                 ),
               ],
             );
@@ -1144,7 +1510,23 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     );
   }
 
-  Widget _buildLandscapeFullscreenTexture() {
+  Widget _buildLandscapeFullscreenTexture(Size viewportSize) {
+    final filteredDescription = _landscapeFullscreenFilteredDescription;
+    final filteredFit = _landscapeFullscreenFilteredFit;
+    final filteredInput = _landscapeFullscreenFilteredInput;
+    if (filteredDescription != null &&
+        filteredFit != null &&
+        filteredInput != null) {
+      return PiliFilteredVideoSurface(
+        description: filteredDescription,
+        viewportSize: viewportSize,
+        fit: filteredFit,
+        flipX: _landscapeFullscreenFilteredFlipX,
+        flipY: _landscapeFullscreenFilteredFlipY,
+        userTransform: _landscapeVideoTransformation?.value,
+        child: filteredInput,
+      );
+    }
     final transformation = _landscapeVideoTransformation;
     return Obx(() {
       final controller = videoDetailController.plPlayerController;
@@ -1682,52 +2064,59 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     required double width,
     required double height,
     bool isPipMode = false,
-  }) => popScope(
-    key: videoDetailController.videoPlayerKey,
-    canPop:
-        !isFullScreen &&
-        !videoDetailController.plPlayerController.isDesktopPip &&
-        (videoDetailController.horizontalScreen || isPortrait),
-    onPopInvokedWithResult:
-        videoDetailController.plPlayerController.onPopInvokedWithResult,
-    child: Obx(
-      () =>
-          !videoDetailController.videoState.value ||
-              !videoDetailController.autoPlay ||
-              plPlayerController?.videoController == null
-          ? const SizedBox.shrink()
-          : PLVideoPlayer(
-              maxWidth: width,
-              maxHeight: height,
-              transformationController: _landscapeVideoTransformation,
-              plPlayerController: plPlayerController!,
-              videoDetailController: videoDetailController,
-              introController: introController,
-              headerControl: HeaderControl(
-                key: videoDetailController.headerCtrKey,
-                isPortrait: isPortrait,
-                controller: videoDetailController.plPlayerController,
-                videoDetailCtr: videoDetailController,
-                heroTag: heroTag,
-              ),
-              danmuWidget: isPipMode && pipNoDanmaku
-                  ? null
-                  : Obx(
-                      () => PlDanmaku(
-                        key: ValueKey(videoDetailController.cid.value),
-                        isPipMode: isPipMode,
-                        cid: videoDetailController.cid.value,
-                        playerController: plPlayerController!,
-                        isFullScreen: plPlayerController!.isFullScreen.value,
-                        isFileSource: videoDetailController.isFileSource,
-                        size: Size(width, height),
+  }) {
+    _syncLandscapeVideoDrawDescription();
+    _logLandscapeStableDraw(width: width, height: height);
+    return popScope(
+      key: videoDetailController.videoPlayerKey,
+      canPop:
+          !isFullScreen &&
+          !videoDetailController.plPlayerController.isDesktopPip &&
+          (videoDetailController.horizontalScreen || isPortrait),
+      onPopInvokedWithResult:
+          videoDetailController.plPlayerController.onPopInvokedWithResult,
+      child: Obx(
+        () =>
+            !videoDetailController.videoState.value ||
+                !videoDetailController.autoPlay ||
+                plPlayerController?.videoController == null
+            ? const SizedBox.shrink()
+            : PLVideoPlayer(
+                maxWidth: width,
+                maxHeight: height,
+                transformationController: _landscapeVideoTransformation,
+                sharedVideoDrawDescription: isPipMode
+                    ? null
+                    : _landscapeVideoDrawDescription,
+                plPlayerController: plPlayerController!,
+                videoDetailController: videoDetailController,
+                introController: introController,
+                headerControl: HeaderControl(
+                  key: videoDetailController.headerCtrKey,
+                  isPortrait: isPortrait,
+                  controller: videoDetailController.plPlayerController,
+                  videoDetailCtr: videoDetailController,
+                  heroTag: heroTag,
+                ),
+                danmuWidget: isPipMode && pipNoDanmaku
+                    ? null
+                    : Obx(
+                        () => PlDanmaku(
+                          key: ValueKey(videoDetailController.cid.value),
+                          isPipMode: isPipMode,
+                          cid: videoDetailController.cid.value,
+                          playerController: plPlayerController!,
+                          isFullScreen: plPlayerController!.isFullScreen.value,
+                          isFileSource: videoDetailController.isFileSource,
+                          size: Size(width, height),
+                        ),
                       ),
-                    ),
-              showEpisodes: showEpisodes,
-              showViewPoints: showViewPoints,
-            ),
-    ),
-  );
+                showEpisodes: showEpisodes,
+                showViewPoints: showViewPoints,
+              ),
+      ),
+    );
+  }
 
   late ThemeData theme;
   ColorScheme get colorScheme => theme.colorScheme;

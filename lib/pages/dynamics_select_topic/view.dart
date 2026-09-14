@@ -29,6 +29,7 @@ class SelectTopicPanel extends StatefulWidget {
   }) {
     return showModalBottomSheet<TopicItem?>(
       context: Get.context!,
+      useMaterialUISurface: true,
       useSafeArea: true,
       isScrollControlled: true,
       constraints: BoxConstraints(

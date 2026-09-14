@@ -1,4 +1,5 @@
 import 'package:PiliPlus/main.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass_refresh.dart';
 import 'package:get/get.dart';
 
 extension GetExt on GetInterface {
@@ -6,6 +7,7 @@ extension GetExt on GetInterface {
       GetInstance().putOrFind(dep, tag: tag);
 
   void updateMyAppTheme() {
+    notifyPiliGlassSurfaces();
     final (light, dark) = MyApp.getAllTheme();
     rootController
       ..theme = light

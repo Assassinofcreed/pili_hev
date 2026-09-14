@@ -203,6 +203,7 @@ class _AudioPageState extends State<AudioPage> {
       );
       showModalBottomSheet(
         context: context,
+        useMaterialUISurface: true,
         useSafeArea: true,
         isScrollControlled: true,
         constraints: BoxConstraints(
@@ -452,6 +453,7 @@ class _AudioPageState extends State<AudioPage> {
   void _showPlaySettings() {
     showModalBottomSheet(
       context: context,
+      useMaterialUISurface: true,
       useSafeArea: true,
       isScrollControlled: true,
       constraints: BoxConstraints(
@@ -584,6 +586,7 @@ class _AudioPageState extends State<AudioPage> {
   void _showMore() {
     showModalBottomSheet(
       context: context,
+      useMaterialUISurface: true,
       useSafeArea: true,
       isScrollControlled: true,
       constraints: BoxConstraints(

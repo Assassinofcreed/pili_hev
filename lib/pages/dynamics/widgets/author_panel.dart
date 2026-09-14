@@ -260,6 +260,7 @@ class AuthorPanel extends StatelessWidget {
 
     showModalBottomSheet(
       context: context,
+      useMaterialUISurface: true,
       useSafeArea: true,
       isScrollControlled: true,
       constraints: BoxConstraints(

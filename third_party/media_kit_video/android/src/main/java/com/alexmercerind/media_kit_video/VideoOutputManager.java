@@ -27,11 +27,17 @@ public class VideoOutputManager {
         this.textureRegistryReference = textureRegistryReference;
     }
 
-    public VideoOutput create(long handle) {
+    public VideoOutput create(long handle, String backend, boolean diagnostics) {
         synchronized (lock) {
             Log.i("media_kit", String.format(Locale.ENGLISH, "com.alexmercerind.media_kit_video.VideoOutputManager.create: %d", handle));
             if (!videoOutputs.containsKey(handle)) {
-                final VideoOutput videoOutput = new VideoOutput(handle, channelReference, textureRegistryReference);
+                final VideoOutput videoOutput = new VideoOutput(
+                        handle,
+                        channelReference,
+                        textureRegistryReference,
+                        backend,
+                        diagnostics
+                );
                 videoOutputs.put(handle, videoOutput);
             }
             return videoOutputs.get(handle);
@@ -48,13 +54,23 @@ public class VideoOutputManager {
         }
     }
 
-    public long createSurface(long handle) {
+    public VideoOutput.SurfaceState createSurface(long handle, boolean forceNew) {
         synchronized (lock) {
             Log.i("media_kit", String.format(Locale.ENGLISH, "com.alexmercerind.media_kit_video.VideoOutputManager.createSurface: %d", handle));
             if (videoOutputs.containsKey(handle)) {
-                return Objects.requireNonNull(videoOutputs.get(handle)).createSurface();
+                return Objects.requireNonNull(videoOutputs.get(handle)).createSurface(forceNew);
             }
-            return 0;
+            return null;
+        }
+    }
+
+    public VideoOutput.SurfaceState setSurfaceProducerSize(long handle, int width, int height) {
+        synchronized (lock) {
+            Log.i("media_kit", String.format(Locale.ENGLISH, "com.alexmercerind.media_kit_video.VideoOutputManager.setSurfaceProducerSize: %d %d %d", handle, width, height));
+            if (videoOutputs.containsKey(handle)) {
+                return Objects.requireNonNull(videoOutputs.get(handle)).setSurfaceProducerSize(width, height);
+            }
+            return null;
         }
     }
 

@@ -99,8 +99,14 @@ public class MediaKitVideoPlugin implements FlutterPlugin, MethodCallHandler, Ac
             switch (call.method) {
                 case "VideoOutputManager.Create": {
                     final String handle = call.argument("handle");
+                    final String backend = call.argument("backend");
+                    final Boolean diagnostics = call.argument("diagnostics");
                     if (handle != null) {
-                        final VideoOutput videoOutput = videoOutputManager.create(Long.parseLong(handle));
+                        final VideoOutput videoOutput = videoOutputManager.create(
+                                Long.parseLong(handle),
+                                Objects.requireNonNull(backend),
+                                Boolean.TRUE.equals(diagnostics)
+                        );
                         final HashMap<String, Long> data = new HashMap<>();
                         data.put("id", videoOutput.id);
                         result.success(data);
@@ -111,11 +117,27 @@ public class MediaKitVideoPlugin implements FlutterPlugin, MethodCallHandler, Ac
                 }
                 case "VideoOutputManager.CreateSurface": {
                     final String handle = call.argument("handle");
+                    final Boolean forceNew = call.argument("forceNew");
                     if (handle != null) {
-                        final long wid = videoOutputManager.createSurface(Long.parseLong(handle));
-                        final HashMap<String, Long> data = new HashMap<>();
-                        data.put("wid", wid);
-                        result.success(data);
+                        result.success(surfaceStateToMap(videoOutputManager.createSurface(
+                                Long.parseLong(handle),
+                                Boolean.TRUE.equals(forceNew)
+                        )));
+                    } else {
+                        result.success(null);
+                    }
+                    break;
+                }
+                case "VideoOutputManager.SetSurfaceProducerSize": {
+                    final String handle = call.argument("handle");
+                    final String width = call.argument("width");
+                    final String height = call.argument("height");
+                    if (handle != null) {
+                        result.success(surfaceStateToMap(videoOutputManager.setSurfaceProducerSize(
+                                Long.parseLong(handle),
+                                Integer.parseInt(Objects.requireNonNull(width)),
+                                Integer.parseInt(Objects.requireNonNull(height))
+                        )));
                     } else {
                         result.success(null);
                     }
@@ -158,5 +180,15 @@ public class MediaKitVideoPlugin implements FlutterPlugin, MethodCallHandler, Ac
     @Override
     public void onDetachedFromEngine(@NonNull FlutterPluginBinding binding) {
         channel.setMethodCallHandler(null);
+    }
+
+    private HashMap<String, Long> surfaceStateToMap(VideoOutput.SurfaceState state) {
+        if (state == null) return null;
+        final HashMap<String, Long> data = new HashMap<>();
+        data.put("wid", state.wid);
+        data.put("generation", state.generation);
+        data.put("width", (long) state.width);
+        data.put("height", (long) state.height);
+        return data;
     }
 }

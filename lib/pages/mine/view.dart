@@ -87,8 +87,12 @@ class _MediaPageState extends CommonPageState<MinePage>
     final theme = Theme.of(context);
     final secondary = theme.colorScheme.secondary;
     final useLiquidGlass = PiliGlass.enabled;
+    final liquidSidebar =
+        useLiquidGlass && !widget.showBackBtn && !_mainController.useBottomNav;
     final statusBarInset = PiliGlass.mainStatusBarInset(context);
-    final liquidHeaderClearance = statusBarInset + 62;
+    final liquidHeaderClearance = liquidSidebar
+        ? PiliGlassSidebarPageHeader.contentClearance
+        : statusBarInset + 62;
     Widget list = Material(
       type: .transparency,
       child: refreshIndicator(
@@ -130,14 +134,19 @@ class _MediaPageState extends CommonPageState<MinePage>
               top: 0,
               left: 0,
               right: 0,
-              child: PiliGlassHeader(
-                primary: statusBarInset > 0,
-                margin: const EdgeInsets.fromLTRB(10, 5, 10, 3),
-                child: SizedBox(
-                  height: 50,
-                  child: _buildHeaderActions,
-                ),
-              ),
+              child: liquidSidebar
+                  ? PiliGlassSidebarPageHeader(
+                      title: const Text('我的'),
+                      actions: [_buildHeaderActions],
+                    )
+                  : PiliGlassHeader(
+                      primary: statusBarInset > 0,
+                      margin: const EdgeInsets.fromLTRB(10, 5, 10, 3),
+                      child: SizedBox(
+                        height: 50,
+                        child: _buildHeaderActions,
+                      ),
+                    ),
             ),
           ],
         ),

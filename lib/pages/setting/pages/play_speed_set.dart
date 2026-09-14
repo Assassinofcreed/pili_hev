@@ -116,6 +116,7 @@ class _PlaySpeedPageState extends State<PlaySpeedPage> {
   void showBottomSheet(ThemeData theme, int index) {
     showModalBottomSheet(
       context: context,
+      useMaterialUISurface: true,
       useSafeArea: true,
       isScrollControlled: true,
       clipBehavior: Clip.hardEdge,

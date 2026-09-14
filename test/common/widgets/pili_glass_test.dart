@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:PiliPlus/common/theme/pili_glass_theme.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart'
     as pili_refresh;
 import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass_refresh.dart';
 import 'package:PiliPlus/common/widgets/liquid_glass/pili_playback_diagnostics.dart';
 import 'package:PiliPlus/common/widgets/main_layout.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
@@ -12,6 +14,7 @@ import 'package:PiliPlus/common/widgets/sliver/sliver_floating_header.dart';
 import 'package:PiliPlus/models/common/app_visual_style.dart';
 import 'package:PiliPlus/models/common/glass_optics_profile.dart';
 import 'package:PiliPlus/models/common/liquid_glass_settings.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/pili_video_draw_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:liquid_glass_easy/src/widgets/lens/render_liquid_glass_lens.dart';
@@ -354,9 +357,10 @@ void main() {
     );
   });
 
-  testWidgets('standard build passes a glass surface through unchanged', (
+  testWidgets('disabled glass passes a glass surface through unchanged', (
     tester,
   ) async {
+    PiliGlass.debugEnabledOverride = false;
     const childKey = ValueKey('current-child');
     await tester.pumpWidget(
       const MaterialApp(
@@ -373,6 +377,23 @@ void main() {
       ),
       findsNothing,
     );
+  });
+
+  test('glass appearance state does not control the video drawing repair', () {
+    for (final glassEnabled in <bool>[false, true]) {
+      PiliGlass.debugEnabledOverride = glassEnabled;
+      expect(
+        PiliVideoDrawPolicy.resolve(
+          isAndroid: true,
+          liquidEdition: true,
+          horizontalSeamlessLayout: true,
+          diagnosticOverride: false,
+          diagnosticUsesFilteredOverlay: false,
+          diagnosticUsesSharedDescription: false,
+        ),
+        PiliVideoDrawStrategy.filteredAllStates,
+      );
+    }
   });
 
   testWidgets('playback bar keeps the legacy row when Liquid is disabled', (
@@ -468,6 +489,26 @@ void main() {
       PiliPlaybackDiagnostics.mode.value,
       PiliPlaybackDiagnostics.textureFrameReuseMode,
     );
+    expect(PiliPlaybackDiagnostics.reuseVideoTexture, isTrue);
+    expect(PiliPlaybackDiagnostics.fullscreenTextureOverlay, isTrue);
+    expect(PiliPlaybackDiagnostics.surfaceBackendComparison, isFalse);
+    expect(
+      PiliPlaybackDiagnostics.androidVideoOutputBackend,
+      'surface-texture',
+    );
+    expect(PiliPlaybackDiagnostics.rendererComparison, isFalse);
+    expect(PiliPlaybackDiagnostics.requestedRendererBackend, isEmpty);
+    expect(PiliPlaybackDiagnostics.fullscreenScaleComparison, isFalse);
+    expect(PiliPlaybackDiagnostics.fullscreenScaleMode, 'layout-scale');
+    expect(PiliPlaybackDiagnostics.useFilteredFullscreenScale, isFalse);
+    expect(PiliPlaybackDiagnostics.fullscreenDrawComparison, isFalse);
+    expect(
+      PiliPlaybackDiagnostics.fullscreenDrawMode,
+      'filtered-overlay-only',
+    );
+    expect(PiliPlaybackDiagnostics.useFilteredAllStates, isFalse);
+    expect(PiliPlaybackDiagnostics.overridesVideoDrawStrategy, isFalse);
+    expect(PiliPlaybackDiagnostics.disableSeamlessEntry, isFalse);
   });
 
   test('playback diagnostics contain only the two texture paths', () {
@@ -484,6 +525,98 @@ void main() {
     } else {
       expect(PiliPlaybackDiagnostics.mode.value, initialMode);
     }
+  });
+
+  test('fullscreen diagnostic variables remain independent', () {
+    if (!PiliPlaybackDiagnostics.enabled) {
+      expect(PiliPlaybackDiagnostics.reuseVideoTexture, isTrue);
+      expect(PiliPlaybackDiagnostics.fullscreenTextureOverlay, isTrue);
+      return;
+    }
+
+    expect(PiliPlaybackDiagnostics.overridesVideoDrawStrategy, isTrue);
+
+    const variant = PiliPlaybackDiagnostics.variant;
+    if (variant == 'fullscreen-baseline') {
+      expect(PiliPlaybackDiagnostics.reuseVideoTexture, isTrue);
+      expect(PiliPlaybackDiagnostics.fullscreenTextureOverlay, isTrue);
+    } else if (variant == 'fullscreen-no-frame-reuse') {
+      expect(PiliPlaybackDiagnostics.reuseVideoTexture, isFalse);
+      expect(PiliPlaybackDiagnostics.fullscreenTextureOverlay, isTrue);
+    } else if (variant == 'fullscreen-single-texture') {
+      expect(PiliPlaybackDiagnostics.reuseVideoTexture, isTrue);
+      expect(PiliPlaybackDiagnostics.fullscreenTextureOverlay, isFalse);
+    }
+  });
+
+  test('surface backend comparison accepts only the selected native output', () {
+    const backend = PiliPlaybackDiagnostics.androidVideoOutputBackend;
+    expect(backend, anyOf('surface-texture', 'surface-producer'));
+    if (PiliPlaybackDiagnostics.surfaceBackendComparison) {
+      expect(PiliPlaybackDiagnostics.overridesVideoDrawStrategy, isTrue);
+      expect(
+        PiliPlaybackDiagnostics.variant,
+        '${backend == 'surface-producer' ? 'surface-producer' : 'surface-texture'}-animated',
+      );
+      expect(PiliPlaybackDiagnostics.reuseVideoTexture, isTrue);
+      expect(PiliPlaybackDiagnostics.fullscreenTextureOverlay, isTrue);
+    }
+  });
+
+  test('renderer comparison keeps SurfaceTexture as the only video output', () {
+    if (!PiliPlaybackDiagnostics.rendererComparison) return;
+    expect(PiliPlaybackDiagnostics.overridesVideoDrawStrategy, isTrue);
+    expect(
+      PiliPlaybackDiagnostics.requestedRendererBackend,
+      anyOf('vulkan', 'opengles'),
+    );
+    expect(
+      PiliPlaybackDiagnostics.androidVideoOutputBackend,
+      'surface-texture',
+    );
+    expect(PiliPlaybackDiagnostics.reuseVideoTexture, isTrue);
+    expect(PiliPlaybackDiagnostics.fullscreenTextureOverlay, isTrue);
+    expect(PiliPlaybackDiagnostics.surfaceBackendComparison, isFalse);
+    expect(PiliPlaybackDiagnostics.disableSeamlessEntry, isTrue);
+  });
+
+  test('fullscreen scale comparison selects one Vulkan overlay path', () {
+    if (!PiliPlaybackDiagnostics.fullscreenScaleComparison) return;
+    expect(PiliPlaybackDiagnostics.overridesVideoDrawStrategy, isTrue);
+    expect(
+      PiliPlaybackDiagnostics.fullscreenScaleMode,
+      anyOf('layout-scale', 'filtered-scale'),
+    );
+    expect(
+      PiliPlaybackDiagnostics.useFilteredFullscreenScale,
+      PiliPlaybackDiagnostics.fullscreenScaleMode == 'filtered-scale',
+    );
+    expect(
+      PiliPlaybackDiagnostics.androidVideoOutputBackend,
+      'surface-texture',
+    );
+    expect(PiliPlaybackDiagnostics.fullscreenTextureOverlay, isTrue);
+    expect(PiliPlaybackDiagnostics.disableSeamlessEntry, isTrue);
+  });
+
+  test('fullscreen draw comparison selects one shared drawing path', () {
+    if (!PiliPlaybackDiagnostics.fullscreenDrawComparison) return;
+    expect(PiliPlaybackDiagnostics.overridesVideoDrawStrategy, isTrue);
+    expect(
+      PiliPlaybackDiagnostics.fullscreenDrawMode,
+      anyOf('filtered-overlay-only', 'filtered-all-states'),
+    );
+    expect(PiliPlaybackDiagnostics.useFilteredFullscreenScale, isTrue);
+    expect(
+      PiliPlaybackDiagnostics.useFilteredAllStates,
+      PiliPlaybackDiagnostics.fullscreenDrawMode == 'filtered-all-states',
+    );
+    expect(
+      PiliPlaybackDiagnostics.androidVideoOutputBackend,
+      'surface-texture',
+    );
+    expect(PiliPlaybackDiagnostics.fullscreenTextureOverlay, isTrue);
+    expect(PiliPlaybackDiagnostics.disableSeamlessEntry, isTrue);
   });
 
   test('frame timing summary reports nearest-rank percentiles and budget', () {
@@ -1336,6 +1469,418 @@ void main() {
 
     expect(value, const EdgeInsets.only(left: 92, bottom: 104));
   });
+
+  testWidgets(
+    'compact top tabs keep fixed cells and scroll selection visible',
+    (
+      tester,
+    ) async {
+      PiliGlass.debugEnabledOverride = true;
+      late TabController controller;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: SizedBox(
+              width: 180,
+              child: DefaultTabController(
+                length: 4,
+                child: Builder(
+                  builder: (context) {
+                    controller = DefaultTabController.of(context);
+                    return PiliGlassTabBar(
+                      controller: controller,
+                      labels: const ['全部', '稍后再看', '历史记录', '超长分类标签'],
+                      compact: true,
+                      height: 48,
+                      padding: 4,
+                      current: const SizedBox.shrink(),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final scrollable = tester.state<ScrollableState>(
+        find.byType(Scrollable).first,
+      );
+      expect(scrollable.position.maxScrollExtent, greaterThan(0));
+      controller.index = 3;
+      await tester.pumpAndSettle();
+      expect(scrollable.position.pixels, greaterThan(0));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'compact tab refresh keeps vertical ancestor and manual offset fixed',
+    (tester) async {
+      PiliGlass.debugEnabledOverride = true;
+      final outerController = PageController(initialPage: 1);
+      final labels = ValueNotifier<List<String>>(
+        const ['全部(318)', '稍后再看', '历史记录', '收藏夹项目'],
+      );
+      addTearDown(outerController.dispose);
+      addTearDown(labels.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SizedBox(
+            width: 240,
+            height: 420,
+            child: PageView(
+              controller: outerController,
+              scrollDirection: Axis.vertical,
+              children: [
+                const SizedBox.expand(),
+                Align(
+                  alignment: Alignment.topCenter,
+                  child: SizedBox(
+                    width: 220,
+                    child: DefaultTabController(
+                      length: 4,
+                      child: Builder(
+                        builder: (context) => ValueListenableBuilder(
+                          valueListenable: labels,
+                          builder: (context, value, child) => PiliGlassTabBar(
+                            controller: DefaultTabController.of(context),
+                            labels: value,
+                            compact: true,
+                            height: 48,
+                            padding: 4,
+                            current: const SizedBox.shrink(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox.expand(),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      outerController.jumpToPage(1);
+      await tester.pumpAndSettle();
+
+      final tabFinder = find.byType(PiliGlassTabBar);
+      final horizontalScrollable = find.descendant(
+        of: tabFinder,
+        matching: find.byType(Scrollable),
+      );
+      final horizontalPosition = tester
+          .state<ScrollableState>(horizontalScrollable)
+          .position;
+      horizontalPosition.jumpTo(
+        math.min(90, horizontalPosition.maxScrollExtent),
+      );
+      await tester.pump();
+      expect(horizontalPosition.pixels, greaterThan(0));
+
+      final outerOffset = outerController.offset;
+      final headerTop = tester.getTopLeft(tabFinder).dy;
+      final manualOffset = horizontalPosition.pixels;
+      labels.value = const [
+        '全部(316)',
+        '稍后再看',
+        '历史记录',
+        '收藏夹项目',
+      ];
+
+      for (var frame = 0; frame < 20; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(outerController.offset, closeTo(outerOffset, 0.01));
+        expect(tester.getTopLeft(tabFinder).dy, closeTo(headerTop, 0.01));
+        expect(horizontalPosition.pixels, closeTo(manualOffset, 0.01));
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'compact tab selection scrolls only its local horizontal position',
+    (tester) async {
+      PiliGlass.debugEnabledOverride = true;
+      final outerController = PageController(initialPage: 1);
+      late TabController tabController;
+      addTearDown(outerController.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SizedBox(
+            width: 260,
+            height: 240,
+            child: PageView(
+              controller: outerController,
+              children: [
+                const SizedBox.expand(),
+                Center(
+                  child: SizedBox(
+                    width: 180,
+                    child: DefaultTabController(
+                      length: 4,
+                      child: Builder(
+                        builder: (context) {
+                          tabController = DefaultTabController.of(context);
+                          return PiliGlassTabBar(
+                            controller: tabController,
+                            labels: const [
+                              '全部',
+                              '稍后再看',
+                              '历史记录',
+                              '超长分类标签',
+                            ],
+                            compact: true,
+                            height: 48,
+                            padding: 4,
+                            current: const SizedBox.shrink(),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox.expand(),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      outerController.jumpToPage(1);
+      await tester.pumpAndSettle();
+
+      final outerOffset = outerController.offset;
+      final tabFinder = find.byType(PiliGlassTabBar);
+      final headerTop = tester.getTopLeft(tabFinder).dy;
+      final horizontalPosition = tester
+          .state<ScrollableState>(
+            find.descendant(
+              of: tabFinder,
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position;
+      tabController.index = 3;
+
+      for (var frame = 0; frame < 20; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(outerController.offset, closeTo(outerOffset, 0.01));
+        expect(tester.getTopLeft(tabFinder).dy, closeTo(headerTop, 0.01));
+      }
+      expect(horizontalPosition.pixels, greaterThan(0));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'compact tab responds safely to resize controller replacement and dispose',
+    (tester) async {
+      PiliGlass.debugEnabledOverride = true;
+      final harnessKey = GlobalKey<_CompactTabsHarnessState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: _CompactTabsHarness(key: harnessKey),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final tabFinder = find.byType(PiliGlassTabBar);
+      final horizontalPosition = tester
+          .state<ScrollableState>(
+            find.descendant(
+              of: tabFinder,
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position;
+      expect(horizontalPosition.maxScrollExtent, 0);
+
+      harnessKey.currentState!.resize(150);
+      await tester.pumpAndSettle();
+      expect(horizontalPosition.maxScrollExtent, greaterThan(0));
+
+      harnessKey.currentState!.replaceController(initialIndex: 2);
+      await tester.pumpAndSettle();
+      expect(horizontalPosition.pixels, greaterThan(0));
+
+      harnessKey.currentState!.replaceController(initialIndex: 0);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('open dialog refreshes only its glass background', (
+    tester,
+  ) async {
+    PiliGlass.debugEnabledOverride = true;
+    final scheme = ColorScheme.fromSeed(seedColor: Colors.blue);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          colorScheme: scheme,
+          extensions: [
+            PiliGlassTheme.fromColorScheme(scheme),
+            const MaterialUISurfaceTheme(
+              builder: buildPiliGlassMaterialSurface,
+            ),
+          ],
+        ),
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (context) => const AlertDialog(
+                title: Text('输入测试'),
+                content: TextField(key: ValueKey('dialog-input')),
+              ),
+            ),
+            child: const Text('打开'),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LiquidGlassLens), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('dialog-input')), 'draft');
+
+    notifyPiliGlassSurfaces();
+    await tester.pump();
+    expect(find.text('draft'), findsOneWidget);
+    expect(find.byType(LiquidGlassLens), findsOneWidget);
+
+    PiliGlass.debugEnabledOverride = false;
+    notifyPiliGlassSurfaces();
+    await tester.pump();
+    expect(find.text('draft'), findsOneWidget);
+    expect(find.byType(LiquidGlassLens), findsNothing);
+  });
+
+  testWidgets('bottom selection sheets require explicit surface opt-in', (
+    tester,
+  ) async {
+    PiliGlass.debugEnabledOverride = true;
+    final scheme = ColorScheme.fromSeed(seedColor: Colors.blue);
+
+    Future<void> showSheet(BuildContext context, bool useGlass) {
+      return showModalBottomSheet<void>(
+        context: context,
+        useMaterialUISurface: useGlass,
+        builder: (context) => SizedBox(
+          height: 160,
+          child: Column(
+            children: [
+              Text(useGlass ? 'glass-sheet' : 'plain-sheet'),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('close-sheet'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          colorScheme: scheme,
+          extensions: [
+            PiliGlassTheme.fromColorScheme(scheme),
+            const MaterialUISurfaceTheme(
+              builder: buildPiliGlassMaterialSurface,
+            ),
+          ],
+        ),
+        home: Builder(
+          builder: (context) => Column(
+            children: [
+              TextButton(
+                onPressed: () => showSheet(context, false),
+                child: const Text('open-plain-sheet'),
+              ),
+              TextButton(
+                onPressed: () => showSheet(context, true),
+                child: const Text('open-glass-sheet'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('open-plain-sheet'));
+    await tester.pumpAndSettle();
+    expect(find.text('plain-sheet'), findsOneWidget);
+    expect(find.byType(LiquidGlassLens), findsNothing);
+    await tester.tap(find.text('close-sheet'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('open-glass-sheet'));
+    await tester.pumpAndSettle();
+    expect(find.text('glass-sheet'), findsOneWidget);
+    expect(find.byType(LiquidGlassLens), findsOneWidget);
+  });
+}
+
+class _CompactTabsHarness extends StatefulWidget {
+  const _CompactTabsHarness({super.key});
+
+  @override
+  State<_CompactTabsHarness> createState() => _CompactTabsHarnessState();
+}
+
+class _CompactTabsHarnessState extends State<_CompactTabsHarness>
+    with TickerProviderStateMixin {
+  late TabController _controller = TabController(length: 3, vsync: this);
+  double _width = 320;
+
+  void resize(double width) => setState(() => _width = width);
+
+  void replaceController({required int initialIndex}) {
+    final oldController = _controller;
+    setState(() {
+      _controller = TabController(
+        length: 3,
+        initialIndex: initialIndex,
+        vsync: this,
+      );
+    });
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => oldController.dispose(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: _width,
+      child: PiliGlassTabBar(
+        controller: _controller,
+        labels: const ['全部', '稍后再看', '历史记录'],
+        compact: true,
+        height: 48,
+        padding: 4,
+        current: const SizedBox.shrink(),
+      ),
+    );
+  }
 }
 
 // Replay the production shadow painter with its original blend operation;

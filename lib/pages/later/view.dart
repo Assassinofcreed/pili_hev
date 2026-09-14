@@ -10,6 +10,7 @@ import 'package:PiliPlus/models/common/later_view_type.dart';
 import 'package:PiliPlus/models_new/later/list.dart';
 import 'package:PiliPlus/pages/later/base_controller.dart';
 import 'package:PiliPlus/pages/later/controller.dart';
+import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/pages/main/main_tab_action_controller.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
@@ -94,12 +95,21 @@ class _LaterPageState extends State<LaterPage>
       () {
         final enableMultiSelect = _baseCtr.enableMultiSelect.value;
         final useLiquidGlass = PiliGlass.enabled;
+        final liquidSidebar =
+            useLiquidGlass &&
+            widget.isMainTab &&
+            !Get.find<MainController>().useBottomNav;
         final appBarPrimary = PiliGlass.primaryForMainTab(
           context,
           isMainTab: widget.isMainTab,
         );
-        final tabBar = _buildTabBar(enableMultiSelect);
-        final topClearance = useLiquidGlass
+        final tabBar = _buildTabBar(
+          enableMultiSelect,
+          compact: liquidSidebar,
+        );
+        final topClearance = liquidSidebar
+            ? PiliGlassSidebarPageHeader.contentClearance
+            : useLiquidGlass
             ? PiliGlass.appBarClearance(
                 context,
                 primary: appBarPrimary,
@@ -128,6 +138,7 @@ class _LaterPageState extends State<LaterPage>
               enableMultiSelect,
               tabBar,
               appBarPrimary: appBarPrimary,
+              liquidSidebar: liquidSidebar,
             ),
             body: useLiquidGlass
                 ? MainChromeInsets(
@@ -151,7 +162,7 @@ class _LaterPageState extends State<LaterPage>
     );
   }
 
-  Widget _buildTabBar(bool enableMultiSelect) {
+  Widget _buildTabBar(bool enableMultiSelect, {bool compact = false}) {
     final labels = LaterViewType.values.map((item) {
       final count = _baseCtr.counts[item.index];
       return '${item.title}${count != -1 ? '($count)' : ''}';
@@ -168,6 +179,9 @@ class _LaterPageState extends State<LaterPage>
       controller: _tabController,
       labels: labels,
       onTap: onTap,
+      compact: compact,
+      height: compact ? 48 : kTextTabBarHeight,
+      padding: compact ? 4 : 5,
       current: TabBar(
         controller: _tabController,
         tabs: labels.map((label) => Tab(text: label)).toList(),
@@ -180,42 +194,104 @@ class _LaterPageState extends State<LaterPage>
     bool enableMultiSelect,
     Widget tabBar, {
     required bool appBarPrimary,
+    required bool liquidSidebar,
   }) {
     final theme = Theme.of(context);
     Color color = theme.colorScheme.secondary;
     final btnStyle = TextButton.styleFrom(visualDensity: .compact);
     final textStyle = TextStyle(color: theme.colorScheme.onSurfaceVariant);
+    void copy() {
+      final ctr = currCtr();
+      RequestUtils.onCopyOrMove<LaterItemModel>(
+        context: context,
+        isCopy: true,
+        ctr: ctr,
+        mediaId: null,
+        mid: ctr.mid,
+      );
+    }
+
+    void move() {
+      final ctr = currCtr();
+      RequestUtils.onCopyOrMove<LaterItemModel>(
+        context: context,
+        isCopy: false,
+        ctr: ctr,
+        mediaId: null,
+        mid: ctr.mid,
+      );
+    }
+
     final selectionActions = [
       TextButton(
         style: btnStyle,
-        onPressed: () {
-          final ctr = currCtr();
-          RequestUtils.onCopyOrMove<LaterItemModel>(
-            context: context,
-            isCopy: true,
-            ctr: ctr,
-            mediaId: null,
-            mid: ctr.mid,
-          );
-        },
+        onPressed: copy,
         child: Text('复制', style: textStyle),
       ),
       TextButton(
         style: btnStyle,
-        onPressed: () {
-          final ctr = currCtr();
-          RequestUtils.onCopyOrMove<LaterItemModel>(
-            context: context,
-            isCopy: false,
-            ctr: ctr,
-            mediaId: null,
-            mid: ctr.mid,
-          );
-        },
+        onPressed: move,
         child: Text('移动', style: textStyle),
       ),
     ];
     final normalActions = _buildNormalActions(color);
+    if (liquidSidebar) {
+      return PreferredSize(
+        preferredSize: const Size.fromHeight(
+          PiliGlassSidebarPageHeader.panelHeight +
+              PiliGlassSidebarPageHeader.verticalMargin * 2,
+        ),
+        child: MainChromeSafeArea(
+          child: PiliGlassSidebarPageHeader(
+            categories: tabBar,
+            leading: enableMultiSelect
+                ? IconButton(
+                    tooltip: '取消',
+                    onPressed: currCtr().handleSelect,
+                    icon: const Icon(Icons.close_outlined),
+                  )
+                : null,
+            actions: enableMultiSelect
+                ? [
+                    Obx(
+                      () => Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Text('已选 ${currCtr().checkedCount}'),
+                      ),
+                    ),
+                    PopupMenuButton<String>(
+                      tooltip: '批量操作',
+                      icon: const Icon(Icons.more_vert),
+                      onSelected: (value) {
+                        switch (value) {
+                          case 'all':
+                            currCtr().handleSelect(checked: true);
+                            return;
+                          case 'copy':
+                            copy();
+                            return;
+                          case 'move':
+                            move();
+                            return;
+                          case 'remove':
+                            final ctr = currCtr();
+                            if (ctr.checkedCount != 0) ctr.onRemove();
+                            return;
+                        }
+                      },
+                      itemBuilder: (context) => const [
+                        PopupMenuItem(value: 'all', child: Text('全选')),
+                        PopupMenuItem(value: 'copy', child: Text('复制')),
+                        PopupMenuItem(value: 'move', child: Text('移动')),
+                        PopupMenuItem(value: 'remove', child: Text('移除')),
+                      ],
+                    ),
+                  ]
+                : normalActions,
+          ),
+        ),
+      );
+    }
     final normalAppBar = AppBar(
       primary: !widget.isMainTab,
       centerTitle: false,

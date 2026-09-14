@@ -1167,10 +1167,9 @@ packages:
   material_ui:
     dependency: "direct main"
     description:
-      name: material_ui
-      sha256: fbfb53cab6c4629438feeade5f3d305f72944bc9d9f25786b19106d32b80ec45
-      url: "https://pub.dev"
-    source: hosted
+      path: "third_party/material_ui"
+      relative: true
+    source: path
     version: "1.2.0"
   media_kit:
     dependency: "direct main"

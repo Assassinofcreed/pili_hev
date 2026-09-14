@@ -195,6 +195,7 @@ abstract final class RequestUtils {
                   Get.back();
                   final result = await showModalBottomSheet<Set<int>>(
                     context: context,
+                    useMaterialUISurface: true,
                     useSafeArea: true,
                     isScrollControlled: true,
                     constraints: BoxConstraints(

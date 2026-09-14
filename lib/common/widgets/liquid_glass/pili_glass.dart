@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/theme/pili_glass_theme.dart';
 import 'package:PiliPlus/common/widgets/liquid_glass/pili_playback_diagnostics.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass_refresh.dart';
 import 'package:PiliPlus/models/common/app_visual_style.dart';
 import 'package:PiliPlus/models/common/glass_optics_profile.dart';
 import 'package:PiliPlus/models/common/liquid_glass_settings.dart';
@@ -18,6 +19,45 @@ import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:material_ui/material_ui.dart';
 
 enum PiliGlassMaterialRole { control, panel, navigation }
+
+Widget buildPiliGlassMaterialSurface(
+  BuildContext context,
+  MaterialUISurfaceDetails details,
+  Widget fallback,
+) {
+  return ValueListenableBuilder<int>(
+    valueListenable: piliGlassSurfaceRevision,
+    child: fallback,
+    builder: (context, _, fallback) {
+      if (!PiliGlass.enabled) return fallback!;
+      final shape = details.shape;
+      final radius = switch (shape) {
+        RoundedRectangleBorder(:final borderRadius) => () {
+          final resolved = borderRadius.resolve(Directionality.of(context));
+          return math.min(
+            math.min(resolved.topLeft.x, resolved.topRight.x),
+            math.min(resolved.bottomLeft.x, resolved.bottomRight.x),
+          );
+        }(),
+        _ => switch (details.kind) {
+          MaterialUISurfaceKind.dialog => 28.0,
+          MaterialUISurfaceKind.popupMenu ||
+          MaterialUISurfaceKind.dropdownMenu ||
+          MaterialUISurfaceKind.menu => 16.0,
+          MaterialUISurfaceKind.bottomSheet => 28.0,
+        },
+      };
+      return RepaintBoundary(
+        child: PiliGlassSurface(
+          forceEnabled: true,
+          radius: radius,
+          role: PiliGlassMaterialRole.panel,
+          child: const SizedBox.expand(),
+        ),
+      );
+    },
+  );
+}
 
 abstract final class PiliGlass {
   static const double navigationHeight = 68;
@@ -875,6 +915,7 @@ class PiliGlassTabBar extends StatelessWidget {
     this.unselectedColor,
     this.labelStyle,
     this.unselectedLabelStyle,
+    this.compact = false,
   }) : assert(labels.length > 0);
 
   final TabController controller;
@@ -888,6 +929,12 @@ class PiliGlassTabBar extends StatelessWidget {
   final Color? unselectedColor;
   final TextStyle? labelStyle;
   final TextStyle? unselectedLabelStyle;
+
+  /// Uses fixed label-width cells in a horizontally scrollable strip.
+  ///
+  /// Disabled by default so routed pages keep their existing equal-width
+  /// behavior. Sidebar main-page headers opt in explicitly.
+  final bool compact;
 
   void _select(BuildContext context, int index) {
     if (index != controller.index) {
@@ -930,6 +977,20 @@ class PiliGlassTabBar extends StatelessWidget {
       color: unselected,
     );
     final reduceMotion = PiliGlass.reduceMotion(context);
+
+    if (compact) {
+      return _PiliGlassCompactTabBar(
+        controller: controller,
+        labels: labels,
+        onTap: onTap,
+        height: height,
+        padding: padding,
+        growHeight: growHeight,
+        selectedTextStyle: effectiveSelectedText,
+        unselectedTextStyle: effectiveUnselectedText,
+        reduceMotion: reduceMotion,
+      );
+    }
 
     return SizedBox(
       height: height,
@@ -1033,6 +1094,302 @@ class PiliGlassTabBar extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+class _PiliGlassCompactTabBar extends StatefulWidget {
+  const _PiliGlassCompactTabBar({
+    required this.controller,
+    required this.labels,
+    required this.height,
+    required this.padding,
+    required this.growHeight,
+    required this.selectedTextStyle,
+    required this.unselectedTextStyle,
+    required this.reduceMotion,
+    this.onTap,
+  });
+
+  final TabController controller;
+  final List<String> labels;
+  final ValueChanged<int>? onTap;
+  final double height;
+  final double padding;
+  final double growHeight;
+  final TextStyle selectedTextStyle;
+  final TextStyle unselectedTextStyle;
+  final bool reduceMotion;
+
+  @override
+  State<_PiliGlassCompactTabBar> createState() =>
+      _PiliGlassCompactTabBarState();
+}
+
+class _PiliGlassCompactTabBarState extends State<_PiliGlassCompactTabBar> {
+  final ScrollController _scrollController = ScrollController();
+  final GlobalKey _viewportKey = GlobalKey();
+  late List<GlobalKey> _itemKeys;
+  int? _lastIndex;
+  bool _ensureVisibleScheduled = false;
+  double? _lastCellWidth;
+  double? _lastViewportWidth;
+
+  @override
+  void initState() {
+    super.initState();
+    _itemKeys = List.generate(widget.labels.length, (_) => GlobalKey());
+    _lastIndex = widget.controller.index;
+    widget.controller.addListener(_handleController);
+    _scheduleEnsureVisible();
+  }
+
+  @override
+  void didUpdateWidget(covariant _PiliGlassCompactTabBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_handleController);
+      widget.controller.addListener(_handleController);
+      _lastIndex = widget.controller.index;
+      _scheduleEnsureVisible();
+    }
+    if (oldWidget.labels.length != widget.labels.length) {
+      _itemKeys = List.generate(widget.labels.length, (_) => GlobalKey());
+      _scheduleEnsureVisible();
+    }
+  }
+
+  void _handleController() {
+    final index = widget.controller.index;
+    if (_lastIndex == index) return;
+    _lastIndex = index;
+    _scheduleEnsureVisible();
+  }
+
+  void _scheduleEnsureVisible() {
+    if (_ensureVisibleScheduled) return;
+    _ensureVisibleScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _ensureVisibleScheduled = false;
+      if (!mounted) return;
+      _ensureSelectedItemVisible();
+    });
+  }
+
+  void _scheduleForLayoutChange(double cellWidth, double viewportWidth) {
+    const tolerance = 0.01;
+    final layoutChanged =
+        _lastCellWidth == null ||
+        (_lastCellWidth! - cellWidth).abs() > tolerance ||
+        _lastViewportWidth == null ||
+        (_lastViewportWidth! - viewportWidth).abs() > tolerance;
+    _lastCellWidth = cellWidth;
+    _lastViewportWidth = viewportWidth;
+    if (layoutChanged) _scheduleEnsureVisible();
+  }
+
+  void _ensureSelectedItemVisible() {
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    if (!position.hasContentDimensions ||
+        !position.hasViewportDimension ||
+        position.viewportDimension <= 0 ||
+        position.maxScrollExtent <= 0.01) {
+      return;
+    }
+
+    final index = widget.controller.index;
+    if (index < 0 || index >= _itemKeys.length) return;
+    final itemRenderObject = _itemKeys[index].currentContext
+        ?.findRenderObject();
+    final viewportRenderObject = _viewportKey.currentContext
+        ?.findRenderObject();
+    if (itemRenderObject is! RenderBox ||
+        viewportRenderObject is! RenderBox ||
+        !itemRenderObject.attached ||
+        !viewportRenderObject.attached ||
+        !itemRenderObject.hasSize ||
+        !viewportRenderObject.hasSize) {
+      return;
+    }
+
+    final itemRect = MatrixUtils.transformRect(
+      itemRenderObject.getTransformTo(viewportRenderObject),
+      Offset.zero & itemRenderObject.size,
+    );
+    const visibilityTolerance = 0.5;
+    final visibleLeft = itemRect.left >= -visibilityTolerance;
+    final visibleRight =
+        itemRect.right <= viewportRenderObject.size.width + visibilityTolerance;
+    if (visibleLeft && visibleRight) return;
+
+    position.ensureVisible(
+      itemRenderObject,
+      duration: widget.reduceMotion
+          ? Duration.zero
+          : PiliGlass.motionDuration(context),
+      curve: Curves.easeOutCubic,
+      alignmentPolicy: itemRect.left < 0
+          ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
+          : ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    );
+  }
+
+  void _select(int index) {
+    if (index != widget.controller.index) {
+      if (widget.reduceMotion) {
+        widget.controller.index = index;
+      } else {
+        widget.controller.animateTo(
+          index,
+          duration: PiliGlass.motionDuration(context),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    }
+    widget.onTap?.call(index);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_handleController);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textScaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    var widest = 0.0;
+    for (final label in widget.labels) {
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: widget.selectedTextStyle),
+        maxLines: 1,
+        textDirection: direction,
+        textScaler: textScaler,
+      )..layout();
+      widest = math.max(widest, painter.width);
+    }
+    final cellWidth = math.max(72.0, widest + 32);
+    final stripWidth = cellWidth * widget.labels.length + widget.padding * 2;
+    final cellHeight = widget.height - widget.padding * 2;
+    final maxExtraWidth = widget.growHeight * (cellWidth / cellHeight);
+    final maxPillHeight = cellHeight + widget.growHeight;
+    final movingStyle = PiliGlass.selectionPillGlassStyle(
+      context,
+      radius: maxPillHeight / 2,
+    );
+    final restingStyle = PiliGlass.selectionPillRestStyle(
+      context,
+      radius: cellHeight / 2,
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final viewportWidth = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : stripWidth;
+        _scheduleForLayoutChange(cellWidth, viewportWidth);
+        return SizedBox(
+          key: _viewportKey,
+          height: widget.height,
+          child: SingleChildScrollView(
+            controller: _scrollController,
+            scrollDirection: Axis.horizontal,
+            physics: const ClampingScrollPhysics(),
+            child: SizedBox(
+              width: stripWidth,
+              height: widget.height,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(
+                    child: AnimatedBuilder(
+                      animation: Listenable.merge([
+                        widget.controller.animation!,
+                        widget.controller,
+                      ]),
+                      builder: (context, child) {
+                        final animatedIndex = widget.reduceMotion
+                            ? widget.controller.index.toDouble()
+                            : widget.controller.animation!.value.clamp(
+                                0.0,
+                                widget.labels.length - 1.0,
+                              );
+                        final distance =
+                            (animatedIndex - widget.controller.index).abs();
+                        return LiquidGlassSelectionPill(
+                          key: ObjectKey(widget.controller),
+                          center: Offset(
+                            widget.padding + (animatedIndex + 0.5) * cellWidth,
+                            widget.height / 2,
+                          ),
+                          restSize: Size(cellWidth, cellHeight),
+                          activeSize: Size(
+                            cellWidth + maxExtraWidth,
+                            maxPillHeight,
+                          ),
+                          active:
+                              !widget.reduceMotion &&
+                              (widget.controller.indexIsChanging ||
+                                  distance > 0.001),
+                          disableAnimations: widget.reduceMotion,
+                          style: movingStyle,
+                          restStyle: restingStyle,
+                        );
+                      },
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: AnimatedBuilder(
+                      animation: widget.controller,
+                      builder: (context, child) => Padding(
+                        padding: EdgeInsets.all(widget.padding),
+                        child: Row(
+                          children: [
+                            for (
+                              var index = 0;
+                              index < widget.labels.length;
+                              index++
+                            )
+                              SizedBox(
+                                key: _itemKeys[index],
+                                width: cellWidth,
+                                child: Semantics(
+                                  button: true,
+                                  selected: widget.controller.index == index,
+                                  label: widget.labels[index],
+                                  onTap: () => _select(index),
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => _select(index),
+                                    child: Center(
+                                      child: ExcludeSemantics(
+                                        child: Text(
+                                          widget.labels[index],
+                                          maxLines: 1,
+                                          style:
+                                              widget.controller.index == index
+                                              ? widget.selectedTextStyle
+                                              : widget.unselectedTextStyle,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -1297,6 +1654,93 @@ class _PiliGlassBottomNavigationState extends State<PiliGlassBottomNavigation> {
           ),
         );
       },
+    );
+  }
+}
+
+/// Shared one-line floating header for Liquid main pages in sidebar mode.
+class PiliGlassSidebarPageHeader extends StatelessWidget
+    implements PreferredSizeWidget {
+  const PiliGlassSidebarPageHeader({
+    super.key,
+    this.title,
+    this.categories,
+    this.leading,
+    this.actions,
+    this.showScrollEdge = true,
+  }) : assert(title != null || categories != null);
+
+  static const double panelHeight = 56;
+  static const double verticalMargin = 6;
+  static const double contentClearance = panelHeight + verticalMargin * 2 + 8;
+
+  final Widget? title;
+  final Widget? categories;
+  final Widget? leading;
+  final List<Widget>? actions;
+  final bool showScrollEdge;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(
+    panelHeight + verticalMargin * 2,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final foreground = PiliGlassTheme.of(context).foreground;
+    final titleStyle =
+        Theme.of(context).appBarTheme.titleTextStyle ??
+        Theme.of(context).textTheme.titleMedium ??
+        const TextStyle(fontSize: 16);
+    return PiliGlassHeader(
+      margin: const EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: verticalMargin,
+      ),
+      radius: 28,
+      showScrollEdge: showScrollEdge,
+      child: SizedBox(
+        height: panelHeight,
+        child: Material(
+          type: MaterialType.transparency,
+          child: IconTheme(
+            data: IconThemeData(color: foreground),
+            child: Row(
+              children: [
+                if (leading case final leading?)
+                  SizedBox.square(
+                    dimension: panelHeight,
+                    child: Center(child: leading),
+                  ),
+                Expanded(
+                  child:
+                      categories ??
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        child: Semantics(
+                          header: true,
+                          child: DefaultTextStyle(
+                            style: titleStyle.copyWith(color: foreground),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            child: title!,
+                          ),
+                        ),
+                      ),
+                ),
+                if (actions case final actions? when actions.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: actions,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

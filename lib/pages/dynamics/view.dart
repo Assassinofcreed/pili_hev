@@ -108,8 +108,11 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
     super.build(context);
     final colorScheme = ColorScheme.of(context);
     final useLiquidGlass = PiliGlass.enabled;
+    final liquidSidebar = useLiquidGlass && !_mainController.useBottomNav;
     final statusBarInset = PiliGlass.mainStatusBarInset(context);
-    final liquidHeaderClearance = statusBarInset + _liquidHeaderHeight;
+    final liquidHeaderClearance = liquidSidebar
+        ? PiliGlassSidebarPageHeader.contentClearance
+        : statusBarInset + _liquidHeaderHeight;
 
     Widget? drawer;
     Widget? endDrawer;
@@ -180,44 +183,52 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
       }
     }
 
-    final header = PreferredSize(
-      preferredSize: Size.fromHeight(
-        useLiquidGlass ? liquidHeaderClearance : 50,
-      ),
-      child: PiliGlassHeader(
-        primary: statusBarInset > 0,
-        margin: const EdgeInsets.fromLTRB(10, 5, 10, 3),
-        child: Row(
-          children: [
-            ?leading,
-            Expanded(
-              child: PiliGlassTabBar(
-                controller: _dynamicsController.tabController,
-                labels: tabLabels,
-                selectedColor: colorScheme.primary,
-                unselectedColor: colorScheme.onSurface,
-                labelStyle: tabLabelStyle,
-                onTap: onTabTap,
-                current: TabBar(
-                  dividerHeight: 0,
-                  isScrollable: true,
-                  tabAlignment: .start,
-                  dividerColor: Colors.transparent,
-                  labelColor: colorScheme.primary,
-                  indicatorColor: colorScheme.primary,
-                  controller: _dynamicsController.tabController,
-                  unselectedLabelColor: colorScheme.onSurface,
-                  labelStyle: tabLabelStyle,
-                  tabs: tabLabels.map((label) => Tab(text: label)).toList(),
-                  onTap: onTabTap,
-                ),
-              ),
-            ),
-            ?actions,
-          ],
-        ),
+    final liquidTabBar = PiliGlassTabBar(
+      controller: _dynamicsController.tabController,
+      labels: tabLabels,
+      selectedColor: colorScheme.primary,
+      unselectedColor: colorScheme.onSurface,
+      labelStyle: tabLabelStyle,
+      height: liquidSidebar ? 48 : kTextTabBarHeight,
+      padding: liquidSidebar ? 4 : 5,
+      compact: liquidSidebar,
+      onTap: onTabTap,
+      current: TabBar(
+        dividerHeight: 0,
+        isScrollable: true,
+        tabAlignment: .start,
+        dividerColor: Colors.transparent,
+        labelColor: colorScheme.primary,
+        indicatorColor: colorScheme.primary,
+        controller: _dynamicsController.tabController,
+        unselectedLabelColor: colorScheme.onSurface,
+        labelStyle: tabLabelStyle,
+        tabs: tabLabels.map((label) => Tab(text: label)).toList(),
+        onTap: onTabTap,
       ),
     );
+    final PreferredSizeWidget header = liquidSidebar
+        ? PiliGlassSidebarPageHeader(
+            categories: liquidTabBar,
+            leading: leading,
+            actions: actions == null ? null : [actions],
+          )
+        : PreferredSize(
+            preferredSize: Size.fromHeight(
+              useLiquidGlass ? liquidHeaderClearance : 50,
+            ),
+            child: PiliGlassHeader(
+              primary: statusBarInset > 0,
+              margin: const EdgeInsets.fromLTRB(10, 5, 10, 3),
+              child: Row(
+                children: [
+                  ?leading,
+                  Expanded(child: liquidTabBar),
+                  ?actions,
+                ],
+              ),
+            ),
+          );
     final parentInsets = MainChromeInsets.of(context);
     final liquidBodyInsets = EdgeInsets.fromLTRB(
       parentInsets.left,

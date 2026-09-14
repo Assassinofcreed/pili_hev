@@ -50,6 +50,7 @@ import 'package:PiliPlus/plugin/pl_player/widgets/common_btn.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/forward_seek.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/mpv_convert_webp.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/play_pause_btn.dart';
+import 'package:PiliPlus/plugin/pl_player/widgets/pili_filtered_video_surface.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/pili_video_texture.dart';
 import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/cache_manager.dart';
@@ -102,6 +103,7 @@ class PLVideoPlayer extends StatefulWidget {
     this.fill = Colors.black,
     this.alignment = Alignment.center,
     this.transformationController,
+    this.sharedVideoDrawDescription,
     super.key,
   });
 
@@ -126,6 +128,7 @@ class PLVideoPlayer extends StatefulWidget {
   final Color fill;
   final Alignment alignment;
   final TransformationController? transformationController;
+  final ValueListenable<PiliVideoDrawDescription?>? sharedVideoDrawDescription;
 
   @override
   State<PLVideoPlayer> createState() => _PLVideoPlayerState();
@@ -2074,18 +2077,42 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
             child: Obx(
               () {
                 final videoFit = plPlayerController.videoFit.value;
-                return Transform.flip(
-                  flipX: plPlayerController.flipX.value,
-                  flipY: plPlayerController.flipY.value,
-                  child: FittedBox(
-                    fit: videoFit.boxFit,
-                    alignment: widget.alignment,
-                    child: PiliVideoTexture(
-                      controller: plPlayerController.videoController!,
-                      fill: widget.fill,
-                      aspectRatio: videoFit.aspectRatio,
+                final sharedDescription = widget.sharedVideoDrawDescription;
+                if (sharedDescription == null) {
+                  return Transform.flip(
+                    flipX: plPlayerController.flipX.value,
+                    flipY: plPlayerController.flipY.value,
+                    child: FittedBox(
+                      fit: videoFit.boxFit,
+                      alignment: widget.alignment,
+                      child: PiliVideoTexture(
+                        controller: plPlayerController.videoController!,
+                        fill: widget.fill,
+                        aspectRatio: videoFit.aspectRatio,
+                      ),
                     ),
-                  ),
+                  );
+                }
+                return ValueListenableBuilder<PiliVideoDrawDescription?>(
+                  valueListenable: sharedDescription,
+                  builder: (context, description, _) {
+                    if (description == null) {
+                      return const SizedBox.shrink();
+                    }
+                    return PiliFilteredVideoSurface(
+                      description: description,
+                      viewportSize: Size(maxWidth, maxHeight),
+                      fit: videoFit.boxFit,
+                      alignment: widget.alignment,
+                      flipX: plPlayerController.flipX.value,
+                      flipY: plPlayerController.flipY.value,
+                      child: PiliVideoTexture(
+                        controller: plPlayerController.videoController!,
+                        fill: widget.fill,
+                        aspectRatio: videoFit.aspectRatio,
+                      ),
+                    );
+                  },
                 );
               },
             ),

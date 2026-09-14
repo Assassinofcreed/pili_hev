@@ -30,8 +30,11 @@ class PiliVideoTexture extends StatelessWidget {
     if (!BuildConfig.liquidEdition || !Platform.isAndroid) {
       return _video();
     }
-    if (!PiliPlaybackDiagnostics.runtimeControls) {
+    if (!PiliPlaybackDiagnostics.enabled) {
       return _video(freeze: true);
+    }
+    if (!PiliPlaybackDiagnostics.runtimeControls) {
+      return _video(freeze: PiliPlaybackDiagnostics.reuseVideoTexture);
     }
     return ValueListenableBuilder<String>(
       valueListenable: PiliPlaybackDiagnostics.mode,

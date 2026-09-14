@@ -14,6 +14,7 @@ import 'package:PiliPlus/models_new/history/tab.dart';
 import 'package:PiliPlus/pages/history/base_controller.dart';
 import 'package:PiliPlus/pages/history/controller.dart';
 import 'package:PiliPlus/pages/history/widgets/item.dart';
+import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/pages/main/main_tab_action_controller.dart';
 import 'package:PiliPlus/utils/extension/programmatic_refresh_ext.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
@@ -98,6 +99,10 @@ class _HistoryPageState extends State<HistoryPage>
         final enableMultiSelect =
             _historyController.baseCtr.enableMultiSelect.value;
         final useLiquidGlass = PiliGlass.enabled;
+        final liquidSidebar =
+            useLiquidGlass &&
+            widget.isMainTab &&
+            !Get.find<MainController>().useBottomNav;
         final appBarPrimary = PiliGlass.primaryForMainTab(
           context,
           isMainTab: widget.isMainTab,
@@ -105,18 +110,26 @@ class _HistoryPageState extends State<HistoryPage>
         final tabs = _historyController.tabs;
         final tabBar = tabs.isEmpty
             ? null
-            : _buildTabBar(enableMultiSelect, tabs);
+            : _buildTabBar(
+                enableMultiSelect,
+                tabs,
+                compact: liquidSidebar,
+              );
         final pauseTip = _buildPauseTip(liquid: useLiquidGlass);
-        final liquidBottomHeight =
-            (tabBar == null ? 0.0 : kTextTabBarHeight) +
-            (pauseTip?.preferredSize.height ?? 0.0);
+        final liquidBottomHeight = liquidSidebar
+            ? 0.0
+            : (tabBar == null ? 0.0 : kTextTabBarHeight) +
+                  (pauseTip?.preferredSize.height ?? 0.0);
         final liquidBottom = liquidBottomHeight == 0
             ? null
             : Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [?pauseTip, ?tabBar],
               );
-        final topClearance = useLiquidGlass
+        final topClearance = liquidSidebar
+            ? PiliGlassSidebarPageHeader.contentClearance +
+                  (pauseTip?.preferredSize.height ?? 0.0)
+            : useLiquidGlass
             ? PiliGlass.appBarClearance(
                 context,
                 primary: appBarPrimary,
@@ -142,6 +155,56 @@ class _HistoryPageState extends State<HistoryPage>
           ctr: currCtr(),
           child: _buildAppBar,
         );
+        final PreferredSizeWidget appBar = liquidSidebar
+            ? PreferredSize(
+                preferredSize: Size.fromHeight(
+                  PiliGlassSidebarPageHeader.panelHeight +
+                      PiliGlassSidebarPageHeader.verticalMargin * 2 +
+                      (pauseTip?.preferredSize.height ?? 0.0),
+                ),
+                child: MainChromeSafeArea(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      PiliGlassSidebarPageHeader(
+                        title: tabBar == null ? const Text('观看记录') : null,
+                        categories: tabBar,
+                        leading: enableMultiSelect
+                            ? IconButton(
+                                tooltip: '取消',
+                                onPressed: currCtr().handleSelect,
+                                icon: const Icon(Icons.close_outlined),
+                              )
+                            : null,
+                        actions: enableMultiSelect
+                            ? _buildSidebarSelectionActions()
+                            : _buildAppBar.actions,
+                      ),
+                      ?pauseTip,
+                    ],
+                  ),
+                ),
+              )
+            : PiliGlassSelectableAppBar(
+                current: currentAppBar,
+                selecting: enableMultiSelect,
+                primary: appBarPrimary,
+                titleSpacing: widget.isMainTab ? 24 : null,
+                automaticallyImplyLeading: !widget.isMainTab,
+                title: const Text('观看记录'),
+                selectionTitle: Obx(
+                  () => Text('已选: ${currCtr().checkedCount}'),
+                ),
+                onCancel: currCtr().handleSelect,
+                onSelectAll: () => currCtr().handleSelect(checked: true),
+                onRemove: () {
+                  final ctr = currCtr();
+                  if (ctr.checkedCount != 0) ctr.onRemove();
+                },
+                actions: _buildAppBar.actions,
+                bottom: liquidBottom,
+                bottomHeight: liquidBottomHeight,
+              );
         return popScope(
           canPop: !enableMultiSelect,
           onPopInvokedWithResult: (didPop, result) {
@@ -151,26 +214,7 @@ class _HistoryPageState extends State<HistoryPage>
           },
           child: SimpleScaffold(
             extendBodyBehindAppBar: useLiquidGlass,
-            appBar: PiliGlassSelectableAppBar(
-              current: currentAppBar,
-              selecting: enableMultiSelect,
-              primary: appBarPrimary,
-              titleSpacing: widget.isMainTab ? 24 : null,
-              automaticallyImplyLeading: !widget.isMainTab,
-              title: const Text('观看记录'),
-              selectionTitle: Obx(
-                () => Text('已选: ${currCtr().checkedCount}'),
-              ),
-              onCancel: currCtr().handleSelect,
-              onSelectAll: () => currCtr().handleSelect(checked: true),
-              onRemove: () {
-                final ctr = currCtr();
-                if (ctr.checkedCount != 0) ctr.onRemove();
-              },
-              actions: _buildAppBar.actions,
-              bottom: liquidBottom,
-              bottomHeight: liquidBottomHeight,
-            ),
+            appBar: appBar,
             body: useLiquidGlass
                 ? MainChromeInsets(
                     insets: MainChromeInsets.merge(
@@ -224,8 +268,9 @@ class _HistoryPageState extends State<HistoryPage>
 
   Widget _buildTabBar(
     bool enableMultiSelect,
-    List<HistoryTab> tabs,
-  ) {
+    List<HistoryTab> tabs, {
+    bool compact = false,
+  }) {
     final labels = ['全部', ...tabs.map((item) => item.name ?? '')];
     void onTap(int index) {
       if (!_historyController.tabController!.indexIsChanging) {
@@ -241,6 +286,9 @@ class _HistoryPageState extends State<HistoryPage>
       controller: _historyController.tabController!,
       labels: labels,
       onTap: onTap,
+      compact: compact,
+      height: compact ? 48 : kTextTabBarHeight,
+      padding: compact ? 4 : 5,
       current: TabBar(
         controller: _historyController.tabController,
         onTap: onTap,
@@ -248,6 +296,32 @@ class _HistoryPageState extends State<HistoryPage>
       ),
     );
   }
+
+  List<Widget> _buildSidebarSelectionActions() => [
+    Obx(
+      () => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Text('已选 ${currCtr().checkedCount}'),
+      ),
+    ),
+    PopupMenuButton<String>(
+      tooltip: '批量操作',
+      icon: const Icon(Icons.more_vert),
+      onSelected: (value) {
+        switch (value) {
+          case 'all':
+            currCtr().handleSelect(checked: true);
+          case 'remove':
+            final ctr = currCtr();
+            if (ctr.checkedCount != 0) ctr.onRemove();
+        }
+      },
+      itemBuilder: (context) => const [
+        PopupMenuItem(value: 'all', child: Text('全选')),
+        PopupMenuItem(value: 'remove', child: Text('移除')),
+      ],
+    ),
+  ];
 
   AppBar get _buildAppBar => AppBar(
     primary: !widget.isMainTab,
