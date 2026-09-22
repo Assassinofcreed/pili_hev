@@ -34,15 +34,15 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $flutterRoot = if ($env:FLUTTER_ROOT) {
     $env:FLUTTER_ROOT
 } else {
-    'D:\SDK\flutter-3.47.2'
+    'D:\SDK\flutter-3.47.4'
 }
 $dartExecutable = Join-Path $flutterRoot 'bin\cache\dart-sdk\bin\dart.exe'
-$flutterTools = Join-Path $flutterRoot 'packages\flutter_tools\bin\flutter_tools.dart'
+$flutterTools = Join-Path $flutterRoot 'bin\cache\flutter_tools.snapshot'
 $engineVersionFile = Join-Path $flutterRoot 'bin\internal\engine.version'
 
 if (-not (Test-Path -LiteralPath $dartExecutable) -or
     -not (Test-Path -LiteralPath $flutterTools)) {
-    throw "Flutter 3.47.2 was not found at '$flutterRoot'. Set FLUTTER_ROOT to the exact SDK path."
+    throw "Flutter 3.47.4 was not found at '$flutterRoot'. Set FLUTTER_ROOT to the exact SDK path."
 }
 
 $env:FLUTTER_ROOT = $flutterRoot
@@ -52,6 +52,31 @@ if (-not $env:PUB_CACHE) {
 if (-not $env:JAVA_HOME -and (Test-Path -LiteralPath 'D:\SDK\microsoft-jdk-21.0.12')) {
     $env:JAVA_HOME = 'D:\SDK\microsoft-jdk-21.0.12'
 }
+
+$pubspec = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'pubspec.yaml')
+if ($pubspec -notmatch '(?m)^version:\s*([0-9]+(?:\.[0-9]+)*)') {
+    throw 'The base version was not found in pubspec.yaml.'
+}
+$baseVersion = $matches[1]
+$commitHash = (& git -C $repoRoot rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0 -or $commitHash.Length -lt 9) {
+    throw 'The current Git commit could not be resolved.'
+}
+$shortCommitHash = $commitHash.Substring(0, 9)
+$versionCode = [int]((& git -C $repoRoot rev-list --count HEAD).Trim())
+if ($LASTEXITCODE -ne 0 -or $versionCode -le 0) {
+    throw 'The current Git commit count could not be resolved.'
+}
+$versionName = "$baseVersion-$shortCommitHash"
+$artifactVersion = "$versionName+$versionCode"
+$buildTime = [int]([DateTimeOffset]::Now.ToUnixTimeSeconds())
+$releaseMetadataFile = Join-Path $repoRoot 'pili_release.json'
+@{
+    'pili.name' = $versionName
+    'pili.code' = $versionCode
+    'pili.hash' = $commitHash
+    'pili.time' = $buildTime
+} | ConvertTo-Json -Compress | Set-Content -LiteralPath $releaseMetadataFile -Encoding utf8
 
 Push-Location $repoRoot
 try {
@@ -63,6 +88,9 @@ try {
         'android-arm64',
         '--split-per-abi',
         '--no-pub',
+        "--build-name=$versionName",
+        "--build-number=$versionCode",
+        "--dart-define-from-file=$releaseMetadataFile",
         '--dart-define=pili.liquid=true',
         '--android-project-arg',
         'liquid=1',
@@ -83,7 +111,8 @@ try {
     if (-not (Test-Path -LiteralPath $sourceApk)) {
         throw "Expected ARM64 Release APK was not created at '$sourceApk'."
     }
-    $artifactApk = Join-Path $outputDirectory 'PiliPlus-Liquid-Release-arm64-v8a.apk'
+    $artifactName = "PiliPlus_android_${artifactVersion}_arm64-v8a.apk"
+    $artifactApk = Join-Path $outputDirectory $artifactName
     Copy-Item -LiteralPath $sourceApk -Destination $artifactApk -Force
 
     $localProperties = Join-Path $repoRoot 'android\local.properties'
@@ -117,8 +146,14 @@ try {
     }
     $packageLine = $badging | Where-Object { $_ -match "^package: name='" } | Select-Object -First 1
     $nativeCodeLine = $badging | Where-Object { $_ -match "^native-code:" } | Select-Object -First 1
-    if ($packageLine -notmatch "name='com\.example\.piliplus\.liquid'") {
-        throw "Unexpected formal Liquid application ID: $packageLine"
+    if ($packageLine -notmatch "name='com\.example\.piliplus'") {
+        throw "Unexpected formal application ID: $packageLine"
+    }
+    if ($packageLine -notmatch "versionCode='$versionCode'") {
+        throw "Unexpected formal Liquid version code: $packageLine"
+    }
+    if ($packageLine -notmatch "versionName='$([regex]::Escape($versionName))'") {
+        throw "Unexpected formal Liquid version name: $packageLine"
     }
     if ($nativeCodeLine -ne "native-code: 'arm64-v8a'") {
         throw "Unexpected formal Liquid native architectures: $nativeCodeLine"
@@ -167,10 +202,16 @@ try {
     $metadataFile = "$artifactApk.txt"
     @(
         "artifact=$artifactApk"
+        "artifactName=$artifactName"
         "sha256=$hash"
         "flutterRoot=$flutterRoot"
         "engineVersion=$engineVersion"
-        'applicationId=com.example.piliplus.liquid'
+        "baseVersion=$baseVersion"
+        "versionName=$versionName"
+        "versionCode=$versionCode"
+        "commitHash=$commitHash"
+        "releaseMetadata=$releaseMetadataFile"
+        'applicationId=com.example.piliplus'
         "certificateSha256=$certificateDigest"
         'signatureSchemeV2=true'
         'buildMode=release'

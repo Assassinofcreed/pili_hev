@@ -2,6 +2,21 @@
 
 本文件记录基于原始仓库 `bggRGjQaUbCoE/PiliPlus` 的私有本地定制。不得向任何远程仓库推送。
 
+## 2026-09-22 - PiliPlus 2.1.4 / Flutter 3.47.4 正式版迁移
+
+- 上游基线为正式版 `ce17223a8d71338d0c452a05f8fc55e86a3bba64`（`2.1.4+1`）。迁移前本地头 `a0d6313389f8d1ee4dff6d744bc13dfe5bc6b98a` 保存在 `backup/local-piliplus-before-20260922-2.1.4-sync`；迁移从上游基线重新建立，没有合入该版本之后的 main 提交。
+- 本地功能按功能组重放并完成语义合并：预测返回和设置导入导出、高级弹幕跨分段合并、可配置六入口导航与刷新/回顶、封面长按和无缝路由、SponsorBlock、Liquid 主界面、全屏动画、统一视频绘制及显式诊断入口均保留。弹幕同时采用 2.1.4 的账户/并发调整，主导航与“我的”页面同时保留上游状态修复。
+- 依赖补丁迁至 2.1.4 对应基线：GetX `3e65da893d9736135b2631a39e46c8f5388c2536`、Material UI 1.2.0、media-kit `73771ec38176be2d984a3049c28177bce23b54a0`；根锁文件重新解析到本地 `canvas_danmaku`、GetX、Material UI 和 `media_kit_video`，其余 media-kit 子包锁定同一上游修订。Material UI 保留 Surface hook，media-kit 保留首帧通知、纹理复用、Surface 协调及 freeze 修复。
+- AndroidHelper 采用 2.1.4 的 URL/domain 接口；Dart 绑定使用 jnigen 1.0.0 重新生成并逐项核对 Java 静态 API。构建工具统一使用隔离的 `D:\SDK\flutter-3.47.4`、Dart 3.13.3、JDK 21 与 `D:\SDK\p47cache`，24 个 Flutter Android 补丁先检查后应用，未运行会修改全局状态的旧补丁脚本。
+- 正式构建脚本从 `pubspec.yaml` 和 Git 自动计算 `2.1.4-<SHA>+<提交数>`，同步写入 APK 的 `versionName`、`versionCode` 和 `pili_release.json`，并拒绝诊断参数。Liquid 能力从本次迁移起归入普通版本迭代：`pili.liquid=true` 仅保留为内部功能构建开关，对外统一使用显示名 `PiliPlus`、包名 `com.example.piliplus`、普通深链和快捷方式身份；同名 `.txt` 记录 SHA-256、引擎、证书和构建约束。
+
+### Validation
+
+- `pub get` 成功；应用 `lib` 静态检查退出码为 0（0 error、0 warning，36 条既有 info）。全工作区自动发现会额外读到被 `.gitignore` 排除的 `test/services/rotation_diagnostics_analyzer_test.dart`；该旧诊断文件引用一个在当前和迁移前 Git 历史中均不存在的实现，因此全项目 analyze/无参数 test 会报告该单一孤立材料，文件按“不清理诊断材料”的边界保留。
+- 排除上述不可加载的孤立文件后，工作区现有七个可运行测试在普通参数和仅 `pili.liquid=true` 下各通过 94 项，覆盖 Surface 交接、Liquid 控件/导航、无缝转场、SponsorBlock、全屏绘制和账户删除竞态。
+- 标准 `com.example.piliplus` ARM64 Release 构建成功，包内版本为 `2.1.4(1)`，仅包含 `arm64-v8a`，V2 签名验证通过。身份统一前的 Liquid 候选构建也成功；按用户验收决定统一身份后，正式脚本改为校验普通包名、Git 派生版本、ABI、Release/Impeller Manifest、V2 证书和 SHA-256，最终提交后重新生成同规则命名的唯一交付 APK。
+- 本次未推送、未发布、未创建 PR。设备上线前保留登录、动态、搜索、六入口导航、弹幕、SponsorBlock、清晰度、倍速、拖动、旋转、全屏、画中画、无缝转场及 Liquid 黑场/卡帧的真机验收。
+
 ## 2026-08-30 - PiliPlus 2.1.2 / Flutter 3.47.2 最新上游迁移
 
 - 上游基线：`44680b8a486a0518f366a2c9bff6242506cf8783`（`upstream/main`，`2.1.2+1`）。迁移前本地头 `3bbe37d7322d8b8abc48a3a9261702768b5d9b99` 已保存在 `backup/local-piliplus-before-20260830-sync`；迁移工作在 `codex/piliplus-upstream-sync-20260830` 上从最新上游重新建立。

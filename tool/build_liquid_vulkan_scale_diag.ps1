@@ -39,15 +39,15 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $flutterRoot = if ($env:FLUTTER_ROOT) {
     $env:FLUTTER_ROOT
 } else {
-    'D:\SDK\flutter-3.47.2'
+    'D:\SDK\flutter-3.47.4'
 }
 $dartExecutable = Join-Path $flutterRoot 'bin\cache\dart-sdk\bin\dart.exe'
-$flutterTools = Join-Path $flutterRoot 'packages\flutter_tools\bin\flutter_tools.dart'
+$flutterTools = Join-Path $flutterRoot 'bin\cache\flutter_tools.snapshot'
 $engineVersionFile = Join-Path $flutterRoot 'bin\internal\engine.version'
 
 if (-not (Test-Path -LiteralPath $dartExecutable) -or
     -not (Test-Path -LiteralPath $flutterTools)) {
-    throw "Flutter 3.47.2 was not found at '$flutterRoot'. Set FLUTTER_ROOT to the exact SDK path."
+    throw "Flutter 3.47.4 was not found at '$flutterRoot'. Set FLUTTER_ROOT to the exact SDK path."
 }
 
 $env:FLUTTER_ROOT = $flutterRoot
@@ -135,7 +135,7 @@ try {
         throw "aapt2 failed to inspect '$artifactApk'."
     }
     $packageLine = $badging | Where-Object { $_ -match "^package: name='" } | Select-Object -First 1
-    if ($packageLine -notmatch "name='com\.example\.piliplus\.liquid'") {
+    if ($packageLine -notmatch "name='com\.example\.piliplus'") {
         throw "Unexpected diagnostic application ID: $packageLine"
     }
 
@@ -158,7 +158,7 @@ try {
         "sha256=$hash"
         "flutterRoot=$flutterRoot"
         "engineVersion=$engineVersion"
-        'applicationId=com.example.piliplus.liquid'
+        'applicationId=com.example.piliplus'
         ($certificateLine -replace '^(?:Signer #1|V2 Signer): certificate SHA-256 digest:\s*', 'certificateSha256=')
         'buildMode=release'
         'targetPlatform=android-arm64'

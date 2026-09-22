@@ -21,9 +21,6 @@ val isDebugTask = requestedTasks.any { it.contains("debug", ignoreCase = true) }
 val isProfileTask = requestedTasks.any { it.contains("profile", ignoreCase = true) }
 val isReleaseTask = requestedTasks.any { it.contains("release", ignoreCase = true) }
 
-if (isDevBuild && isLiquidBuild) {
-    throw GradleException("The dev and liquid build identities are mutually exclusive.")
-}
 if (rendererDiagArgument != null &&
     (!isLiquidBuild || !isProfileTask || isDebugTask || isReleaseTask)
 ) {
@@ -32,7 +29,7 @@ if (rendererDiagArgument != null &&
     )
 }
 if (isLiquidBuild && (isDebugTask || (isProfileTask && rendererDiagArgument == null))) {
-    throw GradleException("The PiliPlus Liquid identity is supported for release builds only.")
+    throw GradleException("The PiliPlus Liquid configuration is supported for release builds only.")
 }
 
 plugins {
@@ -69,24 +66,16 @@ android {
         versionName = flutter.versionName
         manifestPlaceholders["enableImpeller"] = isLiquidBuild.toString()
         manifestPlaceholders["impellerBackend"] = rendererDiagArgument ?: ""
-        manifestPlaceholders["enableDeepLinks"] = (!isLiquidBuild).toString()
+        manifestPlaceholders["enableDeepLinks"] = "true"
         resValue(
             type = "string",
             name = "shortcut_action",
-            value = if (isLiquidBuild) {
-                "com.example.piliplus.liquid.SHORTCUT"
-            } else {
-                "com.example.piliplus.SHORTCUT"
-            },
+            value = "com.example.piliplus.SHORTCUT",
         )
         resValue(
             type = "string",
             name = "shortcut_target_package",
-            value = if (isLiquidBuild) {
-                "com.example.piliplus.liquid"
-            } else {
-                "com.example.piliplus"
-            },
+            value = "com.example.piliplus",
         )
     }
 
@@ -118,14 +107,7 @@ android {
             signingConfig = config ?: signingConfigs["debug"]
         }
         release {
-            if (isLiquidBuild) {
-                applicationIdSuffix = ".liquid"
-                resValue(
-                    type = "string",
-                    name = "app_name",
-                    value = "PiliPlus Liquid",
-                )
-            } else if (isDevBuild) {
+            if (isDevBuild) {
                 applicationIdSuffix = ".dev"
                 resValue(
                     type = "string",
@@ -140,16 +122,6 @@ android {
         }
         debug {
             applicationIdSuffix = ".debug"
-        }
-        getByName("profile") {
-            if (rendererDiagArgument != null) {
-                applicationIdSuffix = ".liquid"
-                resValue(
-                    type = "string",
-                    name = "app_name",
-                    value = "PiliPlus Liquid",
-                )
-            }
         }
     }
 

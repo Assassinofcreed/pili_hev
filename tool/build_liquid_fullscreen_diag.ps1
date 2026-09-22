@@ -13,14 +13,14 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $flutterRoot = if ($env:FLUTTER_ROOT) {
     $env:FLUTTER_ROOT
 } else {
-    'D:\SDK\flutter-3.47.2'
+    'D:\SDK\flutter-3.47.4'
 }
 $dartExecutable = Join-Path $flutterRoot 'bin\cache\dart-sdk\bin\dart.exe'
-$flutterTools = Join-Path $flutterRoot 'packages\flutter_tools\bin\flutter_tools.dart'
+$flutterTools = Join-Path $flutterRoot 'bin\cache\flutter_tools.snapshot'
 
 if (-not (Test-Path -LiteralPath $dartExecutable) -or
     -not (Test-Path -LiteralPath $flutterTools)) {
-    throw "Flutter 3.47.2 was not found at '$flutterRoot'. Set FLUTTER_ROOT to the exact SDK path."
+    throw "Flutter 3.47.4 was not found at '$flutterRoot'. Set FLUTTER_ROOT to the exact SDK path."
 }
 
 $env:FLUTTER_ROOT = $flutterRoot

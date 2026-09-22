@@ -1309,7 +1309,7 @@ class _RefreshProgressIndicatorPainter extends _CircularProgressIndicatorPainter
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (size == .zero) return;
+    if (size == Size.zero) return;
     super.paint(canvas, size);
     if (arrowheadScale > 0.0) {
       paintArrowhead(canvas, size);

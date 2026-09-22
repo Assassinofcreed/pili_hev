@@ -1,6 +1,6 @@
 # PiliPlus local patches
 
-Source: `material_ui 1.1.0` from <https://pub.dev/packages/material_ui>.
+Source: `material_ui 1.2.0` from <https://pub.dev/packages/material_ui>.
 
 The upstream BSD license is preserved in `LICENSE`. The package is vendored so
 PiliPlus can expose an optional, theme-driven surface builder at the exact
