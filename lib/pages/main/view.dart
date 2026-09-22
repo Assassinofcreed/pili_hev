@@ -309,6 +309,9 @@ class _MainAppState extends PopScopeState<MainApp>
 
   @override
   void onPopInvokedWithResult(bool didPop, Object? result) {
+    if (!didPop && hasBlockingNestedPopEntry) {
+      return;
+    }
     if (_mainController.directExitOnBack) {
       _onBack();
     } else {

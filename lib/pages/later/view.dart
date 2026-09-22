@@ -9,6 +9,7 @@ import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/models/common/later_view_type.dart';
 import 'package:PiliPlus/models_new/later/list.dart';
 import 'package:PiliPlus/pages/later/base_controller.dart';
+import 'package:PiliPlus/pages/later/child_view.dart';
 import 'package:PiliPlus/pages/later/controller.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/pages/main/main_tab_action_controller.dart';
@@ -31,15 +32,25 @@ class LaterPage extends StatefulWidget {
 
 class _LaterPageState extends State<LaterPage>
     with SingleTickerProviderStateMixin {
-  final LaterBaseController _baseCtr = Get.put(LaterBaseController());
+  static int _nextControllerScope = 0;
+
+  final LaterBaseController _baseCtr = LaterBaseController();
+  late final String _controllerScope = 'later-page-${_nextControllerScope++}';
   late final TabController _tabController;
   late final MainTabActionController? _mainTabActionController;
+
+  String _controllerTag(LaterViewType type) =>
+      LaterController.tagFor(_controllerScope, type);
 
   LaterController currCtr([int? index]) {
     final type = LaterViewType.values[index ?? _tabController.index];
     return Get.putOrFind(
-      () => LaterController(type),
-      tag: type.type.toString(),
+      () => LaterController(
+        type,
+        baseCtr: _baseCtr,
+        scope: _controllerScope,
+      ),
+      tag: _controllerTag(type),
     );
   }
 
@@ -85,7 +96,12 @@ class _LaterPageState extends State<LaterPage>
     _tabController
       ..removeListener(listener)
       ..dispose();
-    Get.delete<LaterBaseController>();
+    for (final type in LaterViewType.values) {
+      final tag = _controllerTag(type);
+      if (Get.isRegistered<LaterController>(tag: tag)) {
+        Get.delete<LaterController>(tag: tag);
+      }
+    }
     super.dispose();
   }
 
@@ -123,7 +139,15 @@ class _LaterPageState extends State<LaterPage>
           controller: _tabController,
           horizontalDragGestureRecognizer:
               CustomHorizontalDragGestureRecognizer.new,
-          children: LaterViewType.values.map((item) => item.page).toList(),
+          children: LaterViewType.values
+              .map(
+                (item) => LaterViewChildPage(
+                  laterViewType: item,
+                  baseController: _baseCtr,
+                  controllerScope: _controllerScope,
+                ),
+              )
+              .toList(),
         );
         return popScope(
           canPop: !enableMultiSelect,

@@ -32,16 +32,24 @@ class FavDetailPage extends StatefulWidget {
 
 class _FavDetailPageState extends State<FavDetailPage> with GridMixin {
   late final FavDetailController _favDetailController;
+  late final String _controllerTag;
   late String mediaId;
 
   @override
   void initState() {
     super.initState();
     mediaId = Get.parameters['mediaId']!;
+    _controllerTag = '${Utils.makeHeroTag(mediaId)}:${identityHashCode(this)}';
     _favDetailController = Get.put(
       FavDetailController(),
-      tag: Utils.makeHeroTag(mediaId),
+      tag: _controllerTag,
     );
+  }
+
+  @override
+  void dispose() {
+    Get.delete<FavDetailController>(tag: _controllerTag);
+    super.dispose();
   }
 
   late EdgeInsets padding;

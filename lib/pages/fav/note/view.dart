@@ -6,7 +6,9 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 class FavNotePage extends StatefulWidget {
-  const FavNotePage({super.key});
+  const FavNotePage({super.key, required this.controllerScope});
+
+  final Object controllerScope;
 
   @override
   State<FavNotePage> createState() => _FavNotePageState();
@@ -86,8 +88,20 @@ class _FavNotePageState extends State<FavNotePage>
                   try {
                     if (!_tabController.indexIsChanging) {
                       Get.find<FavNoteController>(
-                        tag: index == 0 ? 'false' : 'true',
+                        tag: FavNoteController.tagFor(
+                          widget.controllerScope,
+                          index != 0,
+                        ),
                       ).scrollController.animToTop();
+                    } else {
+                      try {
+                        Get.find<FavNoteController>(
+                          tag: FavNoteController.tagFor(
+                            widget.controllerScope,
+                            _tabController.previousIndex != 0,
+                          ),
+                        ).onDisable();
+                      } catch (_) {}
                     }
                   } catch (_) {}
                 },
@@ -121,9 +135,15 @@ class _FavNotePageState extends State<FavNotePage>
           child: TabBarView(
             controller: _tabController,
             physics: const NeverScrollableScrollPhysics(),
-            children: const [
-              FavNoteChildPage(isPublish: false),
-              FavNoteChildPage(isPublish: true),
+            children: [
+              FavNoteChildPage(
+                isPublish: false,
+                controllerScope: widget.controllerScope,
+              ),
+              FavNoteChildPage(
+                isPublish: true,
+                controllerScope: widget.controllerScope,
+              ),
             ],
           ),
         ),

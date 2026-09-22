@@ -18,9 +18,13 @@ class LaterViewChildPage extends StatefulWidget {
   const LaterViewChildPage({
     super.key,
     required this.laterViewType,
+    required this.baseController,
+    required this.controllerScope,
   });
 
   final LaterViewType laterViewType;
+  final LaterBaseController baseController;
+  final String controllerScope;
 
   @override
   State<LaterViewChildPage> createState() => _LaterViewChildPageState();
@@ -29,14 +33,22 @@ class LaterViewChildPage extends StatefulWidget {
 class _LaterViewChildPageState extends State<LaterViewChildPage>
     with AutomaticKeepAliveClientMixin, GridMixin {
   late final LaterController _laterController;
-  late final _baseCtr = Get.putOrFind(LaterBaseController.new);
+  late final LaterBaseController _baseCtr;
 
   @override
   void initState() {
     super.initState();
-    _laterController = Get.put(
-      LaterController(widget.laterViewType),
-      tag: widget.laterViewType.type.toString(),
+    _baseCtr = widget.baseController;
+    _laterController = Get.putOrFind(
+      () => LaterController(
+        widget.laterViewType,
+        baseCtr: _baseCtr,
+        scope: widget.controllerScope,
+      ),
+      tag: LaterController.tagFor(
+        widget.controllerScope,
+        widget.laterViewType,
+      ),
     );
   }
 

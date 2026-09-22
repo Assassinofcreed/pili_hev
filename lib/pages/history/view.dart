@@ -23,10 +23,18 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 class HistoryPage extends StatefulWidget {
-  const HistoryPage({super.key, this.type, this.isMainTab = false});
+  const HistoryPage({
+    super.key,
+    this.type,
+    this.isMainTab = false,
+    this.baseController,
+    this.controllerScope,
+  });
 
   final String? type;
   final bool isMainTab;
+  final HistoryBaseController? baseController;
+  final Object? controllerScope;
 
   @override
   State<HistoryPage> createState() => _HistoryPageState();
@@ -35,14 +43,27 @@ class HistoryPage extends StatefulWidget {
 class _HistoryPageState extends State<HistoryPage>
     with AutomaticKeepAliveClientMixin, GridMixin {
   late final HistoryController _historyController;
+  late final HistoryBaseController _baseController;
+  late final Object _controllerScope;
+  late final String _controllerTag;
   late final MainTabActionController? _mainTabActionController;
 
   @override
   void initState() {
     super.initState();
+    _baseController = widget.baseController ?? HistoryBaseController();
+    _controllerScope = widget.controllerScope ?? Object();
+    _controllerTag = HistoryController.tagFor(
+      _controllerScope,
+      widget.type,
+    );
     _historyController = Get.put(
-      HistoryController(widget.type),
-      tag: widget.type ?? 'all',
+      HistoryController(
+        widget.type,
+        baseCtr: _baseController,
+        scope: _controllerScope,
+      ),
+      tag: _controllerTag,
     );
     _mainTabActionController = widget.isMainTab
         ? Get.find<MainTabActionController>()
@@ -72,7 +93,10 @@ class _HistoryPageState extends State<HistoryPage>
       index ??= _historyController.tabController!.index;
       if (index != 0) {
         return Get.find<HistoryController>(
-          tag: _historyController.tabs[index - 1].type,
+          tag: HistoryController.tagFor(
+            _controllerScope,
+            _historyController.tabs[index - 1].type,
+          ),
         );
       }
     } catch (_) {}
@@ -82,7 +106,7 @@ class _HistoryPageState extends State<HistoryPage>
   @override
   void dispose() {
     _mainTabActionController?.unregister(type: .history, owner: this);
-    Get.delete<HistoryBaseController>();
+    Get.delete<HistoryController>(tag: _controllerTag);
     super.dispose();
   }
 
@@ -147,7 +171,13 @@ class _HistoryPageState extends State<HistoryPage>
                     CustomHorizontalDragGestureRecognizer.new,
                 children: [
                   KeepAliveWrapper(child: child),
-                  ...tabs.map((item) => HistoryPage(type: item.type)),
+                  ...tabs.map(
+                    (item) => HistoryPage(
+                      type: item.type,
+                      baseController: _baseController,
+                      controllerScope: _controllerScope,
+                    ),
+                  ),
                 ],
               );
         final currentAppBar = MultiSelectAppBarWidget(
@@ -354,7 +384,10 @@ class _HistoryPageState extends State<HistoryPage>
                   for (final item in _historyController.tabs) {
                     try {
                       Get.find<HistoryController>(
-                        tag: item.type,
+                        tag: HistoryController.tagFor(
+                          _controllerScope,
+                          item.type,
+                        ),
                       ).loadingState.value = const Success(
                         null,
                       );

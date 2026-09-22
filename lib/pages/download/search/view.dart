@@ -6,6 +6,7 @@ import 'package:PiliPlus/pages/download/detail/widgets/item.dart';
 import 'package:PiliPlus/pages/download/search/controller.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/utils/grid.dart';
+import 'package:PiliPlus/utils/utils.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart'
@@ -31,9 +32,20 @@ class _DownloadSearchPageState
           BiliDownloadEntryInfo
         >
     with GridMixin {
+  late final String _controllerTag = Utils.generateRandomString(8);
+
   @override
-  DownloadSearchController controller = Get.put(DownloadSearchController());
+  late final DownloadSearchController controller = Get.put(
+    DownloadSearchController(),
+    tag: _controllerTag,
+  );
   final _downloadService = Get.find<DownloadService>();
+
+  @override
+  void dispose() {
+    Get.delete<DownloadSearchController>(tag: _controllerTag);
+    super.dispose();
+  }
 
   @override
   List<Widget>? get extraActions => [

@@ -87,8 +87,18 @@ mixin BaseLaterController
 
 class LaterController extends MultiSelectController<LaterData, LaterItemModel>
     with BaseLaterController {
-  LaterController(this.laterViewType);
+  LaterController(
+    this.laterViewType, {
+    required this.baseCtr,
+    required this.scope,
+  });
+
   final LaterViewType laterViewType;
+  final LaterBaseController baseCtr;
+  final String scope;
+
+  static String tagFor(String scope, LaterViewType type) =>
+      '$scope:${type.type}';
 
   final refreshKey = GlobalKey<custom_refresh.RefreshIndicatorState>();
 
@@ -99,8 +109,6 @@ class LaterController extends MultiSelectController<LaterData, LaterItemModel>
   late final mid = Accounts.main.mid;
 
   final RxBool asc = false.obs;
-
-  final LaterBaseController baseCtr = Get.put(LaterBaseController());
 
   @override
   RxBool get enableMultiSelect => baseCtr.enableMultiSelect;
@@ -153,7 +161,7 @@ class LaterController extends MultiSelectController<LaterData, LaterItemModel>
             ..remove(laterViewType);
           for (final item in restTypes) {
             try {
-              Get.find<LaterController>(tag: item.type.toString()).onReload();
+              Get.find<LaterController>(tag: tagFor(scope, item)).onReload();
             } catch (_) {}
           }
           SmartDialog.showToast('已清空');

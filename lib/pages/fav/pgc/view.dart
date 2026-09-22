@@ -6,9 +6,14 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 class FavPgcPage extends StatefulWidget {
-  const FavPgcPage({super.key, required this.type});
+  const FavPgcPage({
+    super.key,
+    required this.type,
+    required this.controllerScope,
+  });
 
   final int type;
+  final Object controllerScope;
 
   @override
   State<FavPgcPage> createState() => _FavPgcPageState();
@@ -93,8 +98,22 @@ class _FavPgcPageState extends State<FavPgcPage>
                   try {
                     if (!_tabController.indexIsChanging) {
                       Get.find<FavPgcController>(
-                        tag: '${widget.type}${index + 1}',
+                        tag: FavPgcController.tagFor(
+                          widget.controllerScope,
+                          widget.type,
+                          index + 1,
+                        ),
                       ).scrollController.animToTop();
+                    } else {
+                      try {
+                        Get.find<FavPgcController>(
+                          tag: FavPgcController.tagFor(
+                            widget.controllerScope,
+                            widget.type,
+                            _tabController.previousIndex + 1,
+                          ),
+                        ).onDisable();
+                      } catch (_) {}
                     }
                   } catch (_) {}
                 },
@@ -122,6 +141,7 @@ class _FavPgcPageState extends State<FavPgcPage>
               (index) => FavPgcChildPage(
                 type: widget.type,
                 followStatus: index + 1,
+                controllerScope: widget.controllerScope,
               ),
             ),
           ),

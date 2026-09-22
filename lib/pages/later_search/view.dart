@@ -23,12 +23,19 @@ class _LaterSearchPageState
     extends CommonSearchPageState<LaterSearchPage, LaterData, LaterItemModel>
     with GridMixin {
   late final enablePlayAll = Pref.enablePlayAll;
+  late final String _controllerTag = Utils.generateRandomString(8);
 
   @override
-  final LaterSearchController controller = Get.put(
+  late final LaterSearchController controller = Get.put(
     LaterSearchController(),
-    tag: Utils.generateRandomString(8),
+    tag: _controllerTag,
   );
+
+  @override
+  void dispose() {
+    Get.delete<LaterSearchController>(tag: _controllerTag);
+    super.dispose();
+  }
 
   @override
   List<Widget>? get multiSelectActions {

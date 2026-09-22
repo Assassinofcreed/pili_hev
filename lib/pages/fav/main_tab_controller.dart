@@ -16,6 +16,11 @@ class FavMainTabController extends GetxController {
   FavTabType _currentTab = FavTabType.video;
   final Map<int, int> _pgcTabIndex = {1: 1, 2: 1};
   bool _noteIsPublish = false;
+  Object? _controllerScope;
+
+  void selectScope(Object scope) {
+    _controllerScope = scope;
+  }
 
   void selectTab(int index) {
     _currentTab = FavTabType.values[index];
@@ -71,7 +76,12 @@ class FavMainTabController extends GetxController {
         FavTabType.cinema => _pgcAction(2),
         FavTabType.article => _action(Get.find<FavArticleController>()),
         FavTabType.note => _action(
-          Get.find<FavNoteController>(tag: _noteIsPublish.toString()),
+          Get.find<FavNoteController>(
+            tag: FavNoteController.tagFor(
+              _controllerScope!,
+              _noteIsPublish,
+            ),
+          ),
         ),
         FavTabType.topic => _action(Get.find<FavTopicController>()),
         FavTabType.cheese => _action(Get.find<FavCheeseController>()),
@@ -82,7 +92,13 @@ class FavMainTabController extends GetxController {
   }
 
   _FavMainTabAction _pgcAction(int type) => _action(
-    Get.find<FavPgcController>(tag: '$type${_pgcTabIndex[type] ?? 1}'),
+    Get.find<FavPgcController>(
+      tag: FavPgcController.tagFor(
+        _controllerScope!,
+        type,
+        _pgcTabIndex[type] ?? 1,
+      ),
+    ),
   );
 
   _FavMainTabAction _action<R, T>(CommonController<R, T> controller) =>

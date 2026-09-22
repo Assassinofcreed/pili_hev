@@ -5,10 +5,18 @@ import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/fav_type.dart';
 import 'package:PiliPlus/pages/fav/article/controller.dart';
+import 'package:PiliPlus/pages/fav/article/view.dart';
 import 'package:PiliPlus/pages/fav/cheese/controller.dart';
+import 'package:PiliPlus/pages/fav/cheese/view.dart';
 import 'package:PiliPlus/pages/fav/main_tab_controller.dart';
+import 'package:PiliPlus/pages/fav/note/controller.dart';
+import 'package:PiliPlus/pages/fav/note/view.dart';
+import 'package:PiliPlus/pages/fav/pgc/controller.dart';
+import 'package:PiliPlus/pages/fav/pgc/view.dart';
 import 'package:PiliPlus/pages/fav/topic/controller.dart';
+import 'package:PiliPlus/pages/fav/topic/view.dart';
 import 'package:PiliPlus/pages/fav/video/controller.dart';
+import 'package:PiliPlus/pages/fav/video/view.dart';
 import 'package:PiliPlus/pages/fav_folder_sort/view.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/pages/main/main_tab_action_controller.dart';
@@ -32,6 +40,7 @@ class _FavPageState extends State<FavPage> with SingleTickerProviderStateMixin {
   late final RxBool _showVideoFavMenu;
   late final FavMainTabController? _mainTabController;
   late final MainTabActionController? _mainTabActionController;
+  final Object _controllerScope = Object();
 
   void listener() {
     _showVideoFavMenu.value = _tabController.index == 0;
@@ -59,7 +68,9 @@ class _FavPageState extends State<FavPage> with SingleTickerProviderStateMixin {
     _mainTabActionController = widget.isMainTab
         ? Get.find<MainTabActionController>()
         : null;
-    _mainTabController?.selectTab(initialIndex);
+    _mainTabController
+      ?..selectScope(_controllerScope)
+      ..selectTab(initialIndex);
     _tabController = TabController(
       length: FavTabType.values.length,
       vsync: this,
@@ -113,7 +124,7 @@ class _FavPageState extends State<FavPage> with SingleTickerProviderStateMixin {
         : 0.0;
     final pages = tabBarView(
       controller: _tabController,
-      children: FavTabType.values.map((item) => item.page).toList(),
+      children: FavTabType.values.map(_buildPage).toList(),
     );
 
     return SimpleScaffold(
@@ -176,6 +187,8 @@ class _FavPageState extends State<FavPage> with SingleTickerProviderStateMixin {
               Get.find<FavCheeseController>().scrollController.animToTop();
             default:
           }
+        } else {
+          _cancelMultiSelect(FavTabType.values[_tabController.previousIndex]);
         }
       } catch (_) {}
     }
@@ -195,6 +208,53 @@ class _FavPageState extends State<FavPage> with SingleTickerProviderStateMixin {
         onTap: onTap,
       ),
     );
+  }
+
+  Widget _buildPage(FavTabType type) => switch (type) {
+    FavTabType.video => const FavVideoPage(),
+    FavTabType.bangumi => FavPgcPage(
+      type: 1,
+      controllerScope: _controllerScope,
+    ),
+    FavTabType.cinema => FavPgcPage(
+      type: 2,
+      controllerScope: _controllerScope,
+    ),
+    FavTabType.article => const FavArticlePage(),
+    FavTabType.note => FavNotePage(controllerScope: _controllerScope),
+    FavTabType.topic => const FavTopicPage(),
+    FavTabType.cheese => const FavCheesePage(),
+  };
+
+  void _cancelMultiSelect(FavTabType type) {
+    switch (type) {
+      case FavTabType.bangumi:
+      case FavTabType.cinema:
+        final pgcType = type == FavTabType.bangumi ? 1 : 2;
+        for (var followStatus = 1; followStatus <= 3; followStatus++) {
+          try {
+            Get.find<FavPgcController>(
+              tag: FavPgcController.tagFor(
+                _controllerScope,
+                pgcType,
+                followStatus,
+              ),
+            ).onDisable();
+          } catch (_) {}
+        }
+      case FavTabType.note:
+        for (final isPublish in const [false, true]) {
+          try {
+            Get.find<FavNoteController>(
+              tag: FavNoteController.tagFor(
+                _controllerScope,
+                isPublish,
+              ),
+            ).onDisable();
+          } catch (_) {}
+        }
+      default:
+    }
   }
 
   List<Widget> _buildActions() => [

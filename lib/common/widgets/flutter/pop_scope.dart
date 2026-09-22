@@ -6,9 +6,24 @@
 
 import 'package:material_ui/material_ui.dart' hide PopScope;
 
+final Map<ModalRoute<dynamic>, Set<PopScopeState<dynamic>>> _popEntriesByRoute =
+    {};
+
 abstract class PopScopeState<T extends StatefulWidget> extends State<T>
     implements PopEntry<Object> {
   ModalRoute<dynamic>? _route;
+
+  /// Whether another pop entry on the same route currently blocks popping.
+  ///
+  /// A nested [PopScope] and the main page receive the same pop notification.
+  /// The main page uses this to avoid handling a back gesture that belongs to
+  /// the nested scope (for example, cancelling multi-select mode).
+  @protected
+  bool get hasBlockingNestedPopEntry =>
+      _popEntriesByRoute[_route]?.any(
+        (entry) => !identical(entry, this) && !entry.canPopNotifier.value,
+      ) ??
+      false;
 
   @override
   void onPopInvoked(bool didPop) {}
@@ -29,15 +44,29 @@ abstract class PopScopeState<T extends StatefulWidget> extends State<T>
     super.didChangeDependencies();
     final ModalRoute<dynamic>? nextRoute = ModalRoute.of(context);
     if (nextRoute != _route) {
-      _route?.unregisterPopEntry(this);
+      _unregisterPopEntry();
       _route = nextRoute;
-      _route?.registerPopEntry(this);
+      if (nextRoute != null) {
+        nextRoute.registerPopEntry(this);
+        (_popEntriesByRoute[nextRoute] ??= {}).add(this);
+      }
+    }
+  }
+
+  void _unregisterPopEntry() {
+    final route = _route;
+    if (route == null) return;
+    route.unregisterPopEntry(this);
+    final entries = _popEntriesByRoute[route];
+    entries?.remove(this);
+    if (entries?.isEmpty ?? false) {
+      _popEntriesByRoute.remove(route);
     }
   }
 
   @override
   void dispose() {
-    _route?.unregisterPopEntry(this);
+    _unregisterPopEntry();
     _route = null;
     canPopNotifier.dispose();
     super.dispose();
