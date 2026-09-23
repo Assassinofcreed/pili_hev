@@ -8,6 +8,8 @@ import 'package:PiliPlus/pages/about/view.dart';
 import 'package:PiliPlus/pages/login/controller.dart';
 import 'package:PiliPlus/pages/setting/common_setting.dart';
 import 'package:PiliPlus/pages/setting/widgets/multi_select_dialog.dart';
+import 'package:PiliPlus/pages/settings_search/view.dart'
+    show SettingsSearchResult;
 import 'package:PiliPlus/pages/webdav/view.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
@@ -41,6 +43,8 @@ class _SettingPageState extends State<SettingPage> {
   static const double _liquidSearchHeight = 46;
 
   late SettingType _type = SettingType.privacySetting;
+  SettingsSearchResult? _searchTarget;
+  int _searchFocusRequestId = 0;
   final RxBool _noAccount = Accounts.account.isEmpty.obs;
   late bool _isPortrait;
   late ThemeData theme;
@@ -143,6 +147,9 @@ class _SettingPageState extends State<SettingPage> {
                         .extraSetting => CommonSetting(
                           settingType: _type,
                           showAppBar: false,
+                          focusIndex: _searchTarget?.itemIndex,
+                          focusTitle: _searchTarget?.title,
+                          focusRequestId: _searchFocusRequestId,
                         ),
                         .webdavSetting => const WebDavSettingPage(
                           showAppBar: false,
@@ -163,7 +170,10 @@ class _SettingPageState extends State<SettingPage> {
     super.dispose();
   }
 
-  void _toPage(SettingType type) {
+  void _toPage(
+    SettingType type, {
+    SettingsSearchResult? searchTarget,
+  }) {
     if (_isPortrait) {
       Get.to(
         () => switch (type) {
@@ -172,15 +182,32 @@ class _SettingPageState extends State<SettingPage> {
           .videoSetting ||
           .playSetting ||
           .styleSetting ||
-          .extraSetting => CommonSetting(settingType: type),
+          .extraSetting => CommonSetting(
+            settingType: type,
+            focusIndex: searchTarget?.itemIndex,
+            focusTitle: searchTarget?.title,
+            focusRequestId: searchTarget == null
+                ? 0
+                : _searchFocusRequestId + 1,
+          ),
           .webdavSetting => const WebDavSettingPage(),
           .about => const AboutPage(),
         },
       );
     } else {
       _type = type;
+      _searchTarget = searchTarget;
+      if (searchTarget != null) {
+        _searchFocusRequestId++;
+      }
       setState(() {});
     }
+  }
+
+  Future<void> _openSettingsSearch() async {
+    final Object? result = await Get.toNamed('/settingsSearch');
+    if (!mounted || result is! SettingsSearchResult) return;
+    _toPage(result.settingType, searchTarget: result);
   }
 
   Color? _getTileColor(ThemeData theme, SettingType type) {
@@ -348,7 +375,7 @@ class _SettingPageState extends State<SettingPage> {
 
   Widget _buildSearchInk(BorderRadius borderRadius) {
     return InkWell(
-      onTap: () => Get.toNamed('/settingsSearch'),
+      onTap: _openSettingsSearch,
       borderRadius: borderRadius,
       child: const Padding(
         padding: EdgeInsets.symmetric(vertical: 8),

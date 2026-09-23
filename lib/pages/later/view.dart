@@ -258,6 +258,29 @@ class _LaterPageState extends State<LaterPage>
         child: Text('移动', style: textStyle),
       ),
     ];
+    final sidebarSelectionActions = [
+      Obx(
+        () => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Text('已选 ${currCtr().checkedCount}'),
+        ),
+      ),
+      TextButton(
+        style: btnStyle,
+        onPressed: () => currCtr().handleSelect(checked: true),
+        child: Text('全选', style: textStyle),
+      ),
+      ...selectionActions,
+      TextButton(
+        style: btnStyle,
+        onPressed: () {
+          final ctr = currCtr();
+          if (ctr.checkedCount != 0) ctr.onRemove();
+        },
+        child: Text('移除', style: TextStyle(color: theme.colorScheme.error)),
+      ),
+      const SizedBox(width: 6),
+    ];
     final normalActions = _buildNormalActions(color);
     if (liquidSidebar) {
       return PreferredSize(
@@ -276,41 +299,7 @@ class _LaterPageState extends State<LaterPage>
                   )
                 : null,
             actions: enableMultiSelect
-                ? [
-                    Obx(
-                      () => Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: Text('已选 ${currCtr().checkedCount}'),
-                      ),
-                    ),
-                    PopupMenuButton<String>(
-                      tooltip: '批量操作',
-                      icon: const Icon(Icons.more_vert),
-                      onSelected: (value) {
-                        switch (value) {
-                          case 'all':
-                            currCtr().handleSelect(checked: true);
-                            return;
-                          case 'copy':
-                            copy();
-                            return;
-                          case 'move':
-                            move();
-                            return;
-                          case 'remove':
-                            final ctr = currCtr();
-                            if (ctr.checkedCount != 0) ctr.onRemove();
-                            return;
-                        }
-                      },
-                      itemBuilder: (context) => const [
-                        PopupMenuItem(value: 'all', child: Text('全选')),
-                        PopupMenuItem(value: 'copy', child: Text('复制')),
-                        PopupMenuItem(value: 'move', child: Text('移动')),
-                        PopupMenuItem(value: 'remove', child: Text('移除')),
-                      ],
-                    ),
-                  ]
+                ? sidebarSelectionActions
                 : normalActions,
           ),
         ),

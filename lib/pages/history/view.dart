@@ -334,23 +334,23 @@ class _HistoryPageState extends State<HistoryPage>
         child: Text('已选 ${currCtr().checkedCount}'),
       ),
     ),
-    PopupMenuButton<String>(
-      tooltip: '批量操作',
-      icon: const Icon(Icons.more_vert),
-      onSelected: (value) {
-        switch (value) {
-          case 'all':
-            currCtr().handleSelect(checked: true);
-          case 'remove':
-            final ctr = currCtr();
-            if (ctr.checkedCount != 0) ctr.onRemove();
-        }
-      },
-      itemBuilder: (context) => const [
-        PopupMenuItem(value: 'all', child: Text('全选')),
-        PopupMenuItem(value: 'remove', child: Text('移除')),
-      ],
+    TextButton(
+      style: TextButton.styleFrom(visualDensity: .compact),
+      onPressed: () => currCtr().handleSelect(checked: true),
+      child: const Text('全选'),
     ),
+    TextButton(
+      style: TextButton.styleFrom(visualDensity: .compact),
+      onPressed: () {
+        final ctr = currCtr();
+        if (ctr.checkedCount != 0) ctr.onRemove();
+      },
+      child: Text(
+        '移除',
+        style: TextStyle(color: Theme.of(context).colorScheme.error),
+      ),
+    ),
+    const SizedBox(width: 6),
   ];
 
   AppBar get _buildAppBar => AppBar(

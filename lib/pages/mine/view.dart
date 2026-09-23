@@ -137,7 +137,7 @@ class _MediaPageState extends CommonPageState<MinePage>
               child: liquidSidebar
                   ? PiliGlassSidebarPageHeader(
                       title: const Text('我的'),
-                      actions: [_buildHeaderActions],
+                      actions: _buildHeaderActionButtons,
                     )
                   : PiliGlassHeader(
                       primary: statusBarInset > 0,
@@ -240,9 +240,6 @@ class _MediaPageState extends CommonPageState<MinePage>
   }
 
   Widget get _buildHeaderActions {
-    const iconSize = 22.0;
-    const padding = EdgeInsets.all(8);
-    const style = ButtonStyle(tapTargetSize: .shrinkWrap);
     return PlayerBar(
       children: [
         if (widget.showBackBtn)
@@ -255,74 +252,80 @@ class _MediaPageState extends CommonPageState<MinePage>
         Row(
           spacing: 5,
           mainAxisSize: .min,
-          children: [
-            if (!_mainController.hasHome) ...[
-              IconButton(
-                iconSize: iconSize,
-                padding: padding,
-                style: style,
-                tooltip: '搜索',
-                onPressed: () => Get.toNamed('/search'),
-                icon: const Icon(Icons.search),
-              ),
-              msgBadge(_mainController),
-            ],
-            if (GStorage.reply != null)
-              IconButton(
-                iconSize: iconSize,
-                padding: padding,
-                style: style,
-                tooltip: '评论记录',
-                onPressed: () => Get.toNamed('/myReply'),
-                icon: const Icon(Icons.message_outlined),
-              ),
-            Obx(
-              () {
-                final anonymity = MineController.anonymity.value;
-                return IconButton(
-                  iconSize: iconSize,
-                  padding: padding,
-                  style: style,
-                  tooltip: "${anonymity ? '退出' : '进入'}无痕模式",
-                  onPressed: MineController.onChangeAnonymity,
-                  icon: anonymity
-                      ? const Icon(MdiIcons.incognito)
-                      : const Icon(MdiIcons.incognitoOff),
-                );
-              },
-            ),
-            IconButton(
-              iconSize: iconSize,
-              padding: padding,
-              style: style,
-              tooltip: '切换账号',
-              onPressed: () => LoginPageController.switchAccountDialog(context),
-              icon: const Icon(Icons.switch_account_outlined),
-            ),
-            Obx(
-              () => IconButton(
-                iconSize: iconSize,
-                padding: padding,
-                style: style,
-                tooltip: '切换至${controller.nextThemeType.label}主题',
-                onPressed: controller.onChangeTheme,
-                icon: controller.themeType.value.icon,
-              ),
-            ),
-            IconButton(
-              iconSize: iconSize,
-              padding: padding,
-              style: style,
-              tooltip: '设置',
-              onPressed: () =>
-                  Get.toNamed('/setting', preventDuplicates: false),
-              icon: const Icon(Icons.settings_outlined),
-            ),
-            const SizedBox(width: 16),
-          ],
+          children: _buildHeaderActionButtons,
         ),
       ],
     );
+  }
+
+  List<Widget> get _buildHeaderActionButtons {
+    const iconSize = 22.0;
+    const padding = EdgeInsets.all(8);
+    const style = ButtonStyle(tapTargetSize: .shrinkWrap);
+    return [
+      if (!_mainController.hasHome) ...[
+        IconButton(
+          iconSize: iconSize,
+          padding: padding,
+          style: style,
+          tooltip: '搜索',
+          onPressed: () => Get.toNamed('/search'),
+          icon: const Icon(Icons.search),
+        ),
+        msgBadge(_mainController),
+      ],
+      if (GStorage.reply != null)
+        IconButton(
+          iconSize: iconSize,
+          padding: padding,
+          style: style,
+          tooltip: '评论记录',
+          onPressed: () => Get.toNamed('/myReply'),
+          icon: const Icon(Icons.message_outlined),
+        ),
+      Obx(
+        () {
+          final anonymity = MineController.anonymity.value;
+          return IconButton(
+            iconSize: iconSize,
+            padding: padding,
+            style: style,
+            tooltip: "${anonymity ? '退出' : '进入'}无痕模式",
+            onPressed: MineController.onChangeAnonymity,
+            icon: anonymity
+                ? const Icon(MdiIcons.incognito)
+                : const Icon(MdiIcons.incognitoOff),
+          );
+        },
+      ),
+      IconButton(
+        iconSize: iconSize,
+        padding: padding,
+        style: style,
+        tooltip: '切换账号',
+        onPressed: () => LoginPageController.switchAccountDialog(context),
+        icon: const Icon(Icons.switch_account_outlined),
+      ),
+      Obx(
+        () => IconButton(
+          iconSize: iconSize,
+          padding: padding,
+          style: style,
+          tooltip: '切换至${controller.nextThemeType.label}主题',
+          onPressed: controller.onChangeTheme,
+          icon: controller.themeType.value.icon,
+        ),
+      ),
+      IconButton(
+        iconSize: iconSize,
+        padding: padding,
+        style: style,
+        tooltip: '设置',
+        onPressed: () => Get.toNamed('/setting', preventDuplicates: false),
+        icon: const Icon(Icons.settings_outlined),
+      ),
+      const SizedBox(width: 16),
+    ];
   }
 
   Widget _buildUserInfo(ThemeData theme, Color secondary) {
