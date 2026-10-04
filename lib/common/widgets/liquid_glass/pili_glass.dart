@@ -1995,6 +1995,43 @@ class PiliGlassSelectableAppBar extends StatelessWidget
   }
 }
 
+/// Keeps main-page content separate from the floating navigation decoration.
+class PiliGlassMainBody extends StatelessWidget {
+  const PiliGlassMainBody({
+    super.key,
+    required this.insets,
+    required this.showBottomEdge,
+    required this.child,
+  });
+
+  final EdgeInsets insets;
+  final bool showBottomEdge;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = MainChromeInsets(insets: insets, child: child);
+    if (!PiliGlass.enabled) return content;
+    // Navigation changes must not reparent the page subtree during rotation.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        content,
+        if (showBottomEdge)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height:
+                PiliGlass.navigationClearance(context) +
+                PiliGlass.navigationEdgeExtent,
+            child: const PiliGlassScrollEdge(edge: PiliGlassEdge.bottom),
+          ),
+      ],
+    );
+  }
+}
+
 class MainChromeInsets extends InheritedWidget {
   const MainChromeInsets({
     super.key,
@@ -2067,9 +2104,7 @@ class MainChromeSafeArea extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!PiliGlass.enabled) return child;
     final insets = MainChromeInsets.of(context);
-    if ((!left || insets.left == 0) && (!right || insets.right == 0)) {
-      return child;
-    }
+    // Keep this wrapper even at zero insets so sidebar changes retain State.
     return Padding(
       padding: EdgeInsets.only(
         left: left ? insets.left : 0,

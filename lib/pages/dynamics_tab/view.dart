@@ -51,23 +51,26 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return refreshIndicator(
-      onRefresh: onRefresh,
-      child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        controller: controller.scrollController,
-        slivers: [
-          SliverPadding(
-            padding: MainChromeInsets.resolveScrollPadding(
-              context,
-              current: const EdgeInsets.only(bottom: 100),
-              liquidMinimum: const EdgeInsets.only(bottom: 16),
+    return Obx(
+      () => refreshIndicator(
+        onRefresh: onRefresh,
+        child: CustomScrollView(
+          key: controller.scrollStorageKey,
+          physics: const AlwaysScrollableScrollPhysics(),
+          controller: controller.scrollController,
+          slivers: [
+            SliverPadding(
+              padding: MainChromeInsets.resolveScrollPadding(
+                context,
+                current: const EdgeInsets.only(bottom: 100),
+                liquidMinimum: const EdgeInsets.only(bottom: 16),
+              ),
+              sliver: buildPage(
+                Obx(() => _buildBody(controller.loadingState.value)),
+              ),
             ),
-            sliver: buildPage(
-              Obx(() => _buildBody(controller.loadingState.value)),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

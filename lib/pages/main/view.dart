@@ -595,28 +595,11 @@ class _MainAppState extends PopScopeState<MainApp>
                   ),
                 )
         : EdgeInsets.zero;
-    child = MainChromeInsets(
+    child = PiliGlassMainBody(
       insets: chromeInsets,
+      showBottomEdge: bottomNav != null,
       child: child,
     );
-
-    if (useLiquidGlass && bottomNav != null) {
-      child = Stack(
-        fit: StackFit.expand,
-        children: [
-          child,
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height:
-                PiliGlass.navigationClearance(context) +
-                PiliGlass.navigationEdgeExtent,
-            child: const PiliGlassScrollEdge(edge: PiliGlassEdge.bottom),
-          ),
-        ],
-      );
-    }
 
     child = Material(
       child: MainLayout(
