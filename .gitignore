@@ -161,10 +161,17 @@ test*
 !/test/common/widgets/later_controller_scope_test.dart
 !/test/common/widgets/multi_select_scope_test.dart
 !/test/common/widgets/nested_pop_scope_test.dart
+!/test/common/widgets/common_multi_select_count_test.dart
 !/test/common/widgets/main_orientation_scroll_test.dart
+!/test/http/
+/test/http/*
+!/test/http/user_later_delete_test.dart
 !/test/pages/
 /test/pages/*
 !/test/pages/settings_search_test.dart
+!/test/pages/later/
+/test/pages/later/*
+!/test/pages/later/later_selection_delete_test.dart
 !/test/pages/dynamics/
 /test/pages/dynamics/*
 !/test/pages/dynamics/dynamics_scroll_storage_test.dart

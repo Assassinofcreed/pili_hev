@@ -7,6 +7,7 @@ import 'package:get/get.dart';
 class LaterBaseController {
   RxBool enableMultiSelect = false.obs;
   RxInt checkedCount = 0.obs;
+  RxBool deleteBusy = false.obs;
   int currentIndex = 0;
 
   RxList<int> counts = List.filled(LaterViewType.values.length, -1).obs;

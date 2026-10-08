@@ -55,28 +55,55 @@ class _LaterViewChildPageState extends State<LaterViewChildPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return refreshIndicator(
-      key: _laterController.refreshKey,
-      onRefresh: _laterController.onRefresh,
-      child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        controller: _laterController.scrollController,
-        slivers: [
-          SliverPadding(
-            padding: MainChromeInsets.resolveScrollPadding(
-              context,
-              current: EdgeInsets.only(
-                top: 7,
-                bottom: MediaQuery.viewPaddingOf(context).bottom + 85,
-              ),
-              liquidMinimum: const EdgeInsets.only(top: 7, bottom: 16),
-            ),
-            sliver: Obx(
-              () => _buildBody(_laterController.loadingState.value),
-            ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scrollPadding = MainChromeInsets.resolveScrollPadding(
+          context,
+          current: EdgeInsets.only(
+            top: 7,
+            bottom: MediaQuery.viewPaddingOf(context).bottom + 85,
           ),
-        ],
-      ),
+          liquidMinimum: const EdgeInsets.only(top: 7, bottom: 16),
+        );
+        _laterController.updateGridMetrics(
+          crossAxisExtent: constraints.maxWidth,
+          leadingInset: scrollPadding.top,
+          gridDelegate: gridDelegate,
+        );
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            refreshIndicator(
+              key: _laterController.refreshKey,
+              onRefresh: _laterController.onRefresh,
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                controller: _laterController.scrollController,
+                slivers: [
+                  SliverPadding(
+                    padding: scrollPadding,
+                    sliver: Obx(
+                      () => _buildBody(_laterController.loadingState.value),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Obx(
+              () => _laterController.isRefreshing.value
+                  ? const Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: IgnorePointer(
+                        child: LinearProgressIndicator(minHeight: 2),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -87,12 +114,24 @@ class _LaterViewChildPageState extends State<LaterViewChildPage>
         response != null && response.isNotEmpty
             ? SliverGrid.builder(
                 gridDelegate: gridDelegate,
+                findChildIndexCallback: (key) {
+                  if (key is ValueKey<int>) {
+                    final index = response.indexWhere(
+                      (item) => item.aid == key.value,
+                    );
+                    return index < 0 ? null : index;
+                  }
+                  return null;
+                },
                 itemBuilder: (context, index) {
                   if (index == response.length - 1) {
                     _laterController.onLoadMore();
                   }
                   final videoItem = response[index];
                   return VideoCardHLater(
+                    key: videoItem.aid == null
+                        ? ValueKey<String>('later-${videoItem.bvid ?? index}')
+                        : ValueKey<int>(videoItem.aid!),
                     index: index,
                     videoItem: videoItem,
                     ctr: _laterController,

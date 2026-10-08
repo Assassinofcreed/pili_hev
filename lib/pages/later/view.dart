@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:PiliPlus/common/widgets/appbar/appbar.dart';
 import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
 import 'package:PiliPlus/common/widgets/gesture/horizontal_drag_gesture_recognizer.dart';
@@ -110,6 +112,7 @@ class _LaterPageState extends State<LaterPage>
     return Obx(
       () {
         final enableMultiSelect = _baseCtr.enableMultiSelect.value;
+        final deleteBusy = _baseCtr.deleteBusy.value;
         final useLiquidGlass = PiliGlass.enabled;
         final liquidSidebar =
             useLiquidGlass &&
@@ -121,6 +124,7 @@ class _LaterPageState extends State<LaterPage>
         );
         final tabBar = _buildTabBar(
           enableMultiSelect,
+          deleteBusy: deleteBusy,
           compact: liquidSidebar,
         );
         final topClearance = liquidSidebar
@@ -133,7 +137,7 @@ class _LaterPageState extends State<LaterPage>
               )
             : 0.0;
         final pages = TabBarView(
-          physics: enableMultiSelect
+          physics: enableMultiSelect || deleteBusy
               ? const NeverScrollableScrollPhysics()
               : tabBarScrollPhysics,
           controller: _tabController,
@@ -150,8 +154,9 @@ class _LaterPageState extends State<LaterPage>
               .toList(),
         );
         return popScope(
-          canPop: !enableMultiSelect,
+          canPop: !enableMultiSelect && !deleteBusy,
           onPopInvokedWithResult: (didPop, result) {
+            if (deleteBusy) return;
             if (enableMultiSelect) {
               currCtr().handleSelect();
             }
@@ -186,7 +191,11 @@ class _LaterPageState extends State<LaterPage>
     );
   }
 
-  Widget _buildTabBar(bool enableMultiSelect, {bool compact = false}) {
+  Widget _buildTabBar(
+    bool enableMultiSelect, {
+    required bool deleteBusy,
+    bool compact = false,
+  }) {
     final labels = LaterViewType.values.map((item) {
       final count = _baseCtr.counts[item.index];
       return '${item.title}${count != -1 ? '($count)' : ''}';
@@ -199,17 +208,20 @@ class _LaterPageState extends State<LaterPage>
       }
     }
 
-    return PiliGlassTabBar(
-      controller: _tabController,
-      labels: labels,
-      onTap: onTap,
-      compact: compact,
-      height: compact ? 48 : kTextTabBarHeight,
-      padding: compact ? 4 : 5,
-      current: TabBar(
+    return IgnorePointer(
+      ignoring: deleteBusy,
+      child: PiliGlassTabBar(
         controller: _tabController,
-        tabs: labels.map((label) => Tab(text: label)).toList(),
+        labels: labels,
         onTap: onTap,
+        compact: compact,
+        height: compact ? 48 : kTextTabBarHeight,
+        padding: compact ? 4 : 5,
+        current: TabBar(
+          controller: _tabController,
+          tabs: labels.map((label) => Tab(text: label)).toList(),
+          onTap: onTap,
+        ),
       ),
     );
   }
@@ -225,24 +237,48 @@ class _LaterPageState extends State<LaterPage>
     final btnStyle = TextButton.styleFrom(visualDensity: .compact);
     final textStyle = TextStyle(color: theme.colorScheme.onSurfaceVariant);
     void copy() {
+      if (_baseCtr.deleteBusy.value) return;
       final ctr = currCtr();
-      RequestUtils.onCopyOrMove<LaterItemModel>(
-        context: context,
-        isCopy: true,
-        ctr: ctr,
-        mediaId: null,
-        mid: ctr.mid,
+      unawaited(
+        RequestUtils.onCopyOrMove<LaterItemModel>(
+          context: context,
+          isCopy: true,
+          ctr: ctr,
+          mediaId: null,
+          mid: ctr.mid,
+          onOperationStart: ctr.beginMutation,
+          onSnapshotValid: (items) =>
+              ctr.matchesMutationSelection(items) &&
+              items.every((item) => (item.aid ?? 0) > 0),
+          onSuccess: (items) => ctr.completeSuccessfulMutation(
+            kind: LaterMutationKind.copy,
+            ids: items.map((item) => item.aid!).toSet(),
+          ),
+          onOperationEnd: ctr.endMutation,
+        ),
       );
     }
 
     void move() {
+      if (_baseCtr.deleteBusy.value) return;
       final ctr = currCtr();
-      RequestUtils.onCopyOrMove<LaterItemModel>(
-        context: context,
-        isCopy: false,
-        ctr: ctr,
-        mediaId: null,
-        mid: ctr.mid,
+      unawaited(
+        RequestUtils.onCopyOrMove<LaterItemModel>(
+          context: context,
+          isCopy: false,
+          ctr: ctr,
+          mediaId: null,
+          mid: ctr.mid,
+          onOperationStart: ctr.beginMutation,
+          onSnapshotValid: (items) =>
+              ctr.matchesMutationSelection(items) &&
+              items.every((item) => (item.aid ?? 0) > 0),
+          onSuccess: (items) => ctr.completeSuccessfulMutation(
+            kind: LaterMutationKind.move,
+            ids: items.map((item) => item.aid!).toSet(),
+          ),
+          onOperationEnd: ctr.endMutation,
+        ),
       );
     }
 
@@ -275,7 +311,7 @@ class _LaterPageState extends State<LaterPage>
         style: btnStyle,
         onPressed: () {
           final ctr = currCtr();
-          if (ctr.checkedCount != 0) ctr.onRemove();
+          if (!ctr.deleteBusy.value && ctr.checkedCount != 0) ctr.onRemove();
         },
         child: Text('移除', style: TextStyle(color: theme.colorScheme.error)),
       ),
@@ -331,7 +367,7 @@ class _LaterPageState extends State<LaterPage>
       onSelectAll: () => currCtr().handleSelect(checked: true),
       onRemove: () {
         final ctr = currCtr();
-        if (ctr.checkedCount != 0) ctr.onRemove();
+        if (!ctr.deleteBusy.value && ctr.checkedCount != 0) ctr.onRemove();
       },
       actions: normalActions,
       selectionActions: selectionActions,
@@ -345,6 +381,7 @@ class _LaterPageState extends State<LaterPage>
       tooltip: '搜索',
       onPressed: () {
         final mid = Accounts.main.mid;
+        final ctr = currCtr();
         Get.toNamed(
           '/laterSearch',
           arguments: {
@@ -353,6 +390,9 @@ class _LaterPageState extends State<LaterPage>
             'mid': mid,
             'title': '稍后再看',
             'count': _baseCtr.counts[LaterViewType.all.index],
+            'controllerScope': _controllerScope,
+            'viewed': ctr.laterViewType.type,
+            'asc': ctr.asc.value,
           },
         );
       },
@@ -365,9 +405,14 @@ class _LaterPageState extends State<LaterPage>
         return PopupMenuButton(
           initialValue: value,
           tooltip: '排序',
-          onSelected: (value) => currCtr()
-            ..asc.value = value
-            ..onReload(),
+          onSelected: (value) {
+            final ctr = currCtr();
+            if (ctr.deleteBusy.value) return;
+            ctr
+              ..cancelLaterRefreshForFilterChange()
+              ..asc.value = value
+              ..onReload();
+          },
           borderRadius: const .all(.circular(20)),
           child: Padding(
             padding: const .symmetric(horizontal: 12, vertical: 6),

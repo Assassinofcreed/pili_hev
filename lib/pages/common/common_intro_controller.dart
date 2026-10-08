@@ -31,6 +31,33 @@ abstract class CommonIntroController extends GetxController
 
   // 是否稍后再看
   late final RxBool hasLater;
+  int _laterRevision = 0;
+  String? _laterActionBvid;
+
+  Future<LoadingState<bool>> requestLaterStatus(
+    String bvid,
+    bool Function() isCurrent,
+  ) => UserHttp.queryLaterStatus(bvid: bvid, isCurrent: isCurrent);
+
+  Future<void> queryLaterStatus() async {
+    if (!isLogin || _laterActionBvid == bvid) return;
+    final queryBvid = bvid;
+    final account = Accounts.main;
+    final revision = ++_laterRevision;
+    bool isCurrent() =>
+        !isClosed &&
+        bvid == queryBvid &&
+        identical(Accounts.main, account) &&
+        _laterRevision == revision;
+    try {
+      final result = await requestLaterStatus(queryBvid, isCurrent);
+      if (result case Success(:final response) when isCurrent()) {
+        hasLater.value = response;
+      }
+    } catch (e) {
+      if (kDebugMode) debugPrint('queryLaterStatus: $e');
+    }
+  }
 
   final Rx<List<VideoTagItem>?> videoTags = Rx<List<VideoTagItem>?>(null);
 
@@ -117,6 +144,7 @@ abstract class CommonIntroController extends GetxController
 
   @override
   void onClose() {
+    ++_laterRevision;
     cancelTimer();
     super.onClose();
   }
@@ -152,11 +180,29 @@ abstract class CommonIntroController extends GetxController
   }
 
   Future<void> viewLater() async {
-    final res = await (hasLater.value
-        ? UserHttp.toViewDel(aids: IdUtils.bv2av(bvid).toString())
-        : UserHttp.toViewLater(bvid: bvid));
-    if (res.isSuccess) hasLater.toggle();
+    if (_laterActionBvid != null) return;
+    final actionBvid = bvid;
+    final account = Accounts.main;
+    final newValue = !hasLater.value;
+    _laterActionBvid = actionBvid;
+    ++_laterRevision;
+    try {
+      final res = await updateLaterStatus(actionBvid, newValue);
+      if (res.isSuccess &&
+          !isClosed &&
+          bvid == actionBvid &&
+          identical(Accounts.main, account)) {
+        ++_laterRevision;
+        hasLater.value = newValue;
+      }
+    } finally {
+      _laterActionBvid = null;
+    }
   }
+
+  Future<LoadingState<void>> updateLaterStatus(String bvid, bool add) => add
+      ? UserHttp.toViewLater(bvid: bvid)
+      : UserHttp.toViewDel(aids: IdUtils.bv2av(bvid).toString());
 }
 
 mixin FavMixin on TripleMixin {

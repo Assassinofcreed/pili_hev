@@ -67,6 +67,7 @@ class PgcIntroController extends CommonIntroController {
 
     if (isPgc) {
       if (isLogin) {
+        queryLaterStatus();
         queryIsFollowed();
         if (epId != null) {
           queryPgcLikeCoinFav();
@@ -288,6 +289,7 @@ class PgcIntroController extends CommonIntroController {
       }
 
       hasLater.value = videoDetailCtr.sourceType == SourceType.watchLater;
+      if (isPgc) queryLaterStatus();
       this.cid.value = cid;
       queryOnlineTotal();
       queryVideoIntro(episode as EpisodeItem);

@@ -1,6 +1,8 @@
 import 'package:PiliPlus/models/common/later_view_type.dart';
+import 'package:PiliPlus/models_new/later/list.dart';
 import 'package:PiliPlus/pages/later/base_controller.dart';
 import 'package:PiliPlus/pages/later/controller.dart';
+import 'package:PiliPlus/http/loading_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -19,11 +21,18 @@ void main() {
     addTearDown(allController.onClose);
     addTearDown(unfinishedController.onClose);
 
+    final items = [LaterItemModel(aid: 1), LaterItemModel(aid: 2)];
+    allController.loadingState.value = Success(items);
+    unfinishedController.loadingState.value = Success([
+      LaterItemModel(aid: 3),
+    ]);
     allController.enableMultiSelect.value = true;
-    allController.rxCount.value = 2;
+    allController.handleSelect(checked: true);
 
     expect(unfinishedController.enableMultiSelect.value, isTrue);
-    expect(unfinishedController.checkedCount, 2);
+    expect(unfinishedController.rxCount.value, 2);
+    expect(allController.checkedCount, 2);
+    expect(unfinishedController.checkedCount, 0);
   });
 
   test(
