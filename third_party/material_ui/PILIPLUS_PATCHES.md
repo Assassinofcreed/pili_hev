@@ -1,6 +1,6 @@
 # PiliPlus local patches
 
-Source: `material_ui 1.2.0` from <https://pub.dev/packages/material_ui>.
+Source: `material_ui 1.5.0` from <https://pub.dev/packages/material_ui>.
 
 The upstream BSD license is preserved in `LICENSE`. The package is vendored so
 PiliPlus can expose an optional, theme-driven surface builder at the exact
@@ -14,3 +14,7 @@ Local changes:
 - Route dialog, popup-menu, dropdown-menu, and menu-anchor panel backgrounds
   through that hook without importing PiliPlus application code.
 
+
+The 2.1.6 migration uses the published 1.5.0 archive, applies PiliPlus 2.1.6
+Android Material patches, and preserves the local surface hooks, transition
+controls, and Liquid progress indicator behavior.

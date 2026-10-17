@@ -42,8 +42,10 @@ typedef BottomSheetDragStartHandler = void Function(DragStartDetails details);
 /// A callback for when the user stops dragging the bottom sheet.
 ///
 /// Used by [BottomSheet.onDragEnd].
-typedef BottomSheetDragEndHandler =
-    void Function(DragEndDetails details, {required bool isClosing});
+typedef BottomSheetDragEndHandler = void Function(
+  DragEndDetails details, {
+  required bool isClosing,
+});
 
 /// A Material Design bottom sheet.
 ///
@@ -261,9 +263,9 @@ class BottomSheet extends StatefulWidget {
   }
 }
 
-typedef BottomSheetState = _BottomSheetState;
+typedef BottomSheetState<T extends BottomSheet> = _BottomSheetState<T>;
 
-class _BottomSheetState extends State<BottomSheet> {
+class _BottomSheetState<T extends BottomSheet> extends State<T> {
   final GlobalKey _childKey = GlobalKey(debugLabel: 'BottomSheet child');
   GlobalKey get childKey => _childKey;
 
@@ -1341,6 +1343,7 @@ class ModalBottomSheetRoute<T> extends PopupRoute<T> {
 ///  * The Material 3 spec at <https://m3.material.io/components/bottom-sheets/overview>.
 ///  * [AnimationStyle], which is used to override the modal bottom sheet
 ///    animation duration and reverse animation duration.
+@awaitNotRequired
 Future<T?> showModalBottomSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,

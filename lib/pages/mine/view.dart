@@ -241,20 +241,17 @@ class _MediaPageState extends CommonPageState<MinePage>
 
   Widget get _buildHeaderActions {
     return PlayerBar(
-      children: [
-        if (widget.showBackBtn)
-          const Padding(
-            padding: EdgeInsets.only(left: 8),
-            child: BackButton(),
-          )
-        else
-          const SizedBox.shrink(),
-        Row(
-          spacing: 5,
-          mainAxisSize: .min,
-          children: _buildHeaderActionButtons,
-        ),
-      ],
+      left: widget.showBackBtn
+          ? const Padding(
+              padding: EdgeInsets.only(left: 8),
+              child: BackButton(),
+            )
+          : const SizedBox.shrink(),
+      right: Row(
+        spacing: 5,
+        mainAxisSize: .min,
+        children: _buildHeaderActionButtons,
+      ),
     );
   }
 
@@ -546,7 +543,7 @@ class _MediaPageState extends CommonPageState<MinePage>
     );
   }
 
-  void _autoRefresh() => Future.delayed(
+  void _autoRefresh() => Timer(
     const Duration(milliseconds: 150),
     () => controller.onRefresh(isManual: false),
   );

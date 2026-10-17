@@ -2,6 +2,23 @@
 
 本文件记录基于原始仓库 `bggRGjQaUbCoE/PiliPlus` 的私有本地定制。不得向任何远程仓库推送。
 
+## 2026-10-08 - PiliPlus 2.1.6 未提交合并
+
+- 固定合入正式版 `4ed5968f37af8b4aa7e0f13178cb8d8c2f86defc`，不包含发布后的 main 提交。执行时的本地 HEAD 为 `481d56d7ed704b170d7a19378c483d1cafce68df`；此前未提交的“稍后再看”修复已在该提交中，完整保留。
+- 使用无提交三方合并，保留当前分支与 HEAD；合并索引已解决冲突，保留 `MERGE_HEAD` 待用户提交。未创建提交、分支，未推送或发布。原始源码、索引、工作区差异、测试和旧 APK 保存在工作区外的 `piliplus-2.1.6-sync-20261008-481d56d7e` 临时备份目录。
+- 冲突处理同时保留上游图片弹窗路由、下载操作 mixin、PlayerBar 左右插槽、音频会话播放归属与番剧分季面板，以及本地封面长按、下载搜索控制器隔离、Liquid 安全区、无缝截图延迟挂载和“稍后再看”一致性回调。复制/移动资源同时采用上游去重，保留本地选择快照和忙碌状态控制。
+- Material UI 更新到校验过 SHA-256 的 1.5.0 发布源码，并应用 2.1.6 的 9 项 Android Material 补丁，再以三方比较迁移当前 Surface hook、进度条和标签页补丁。`media_kit_video` 更新到上游锁定的 `fd8421d21eade4d6d12de137fa7df902fec20292`，保留 Android 首帧、纹理复用、Surface 协调和 SimpleVideo freeze 补丁；其余本地路径覆盖保持有效。
+- 独立工具链为 `D:\SDK\flutter-3.47.6`（官方标签 `5fc346839b5d0eef006ed8404392afb4dfae428d`）、Dart 3.13.5、JDK 21。25 项 Flutter Android 补丁逐项检查后应用；没有运行修改全局 Git 配置的旧补丁脚本，没有覆盖 Flutter 3.47.4。正式构建辅助脚本默认 SDK 同步更新到 3.47.6，PowerShell 语法检查通过；本次未提交候选使用显式构建参数。
+- 候选包通过构建参数使用 `2.1.6-local-481d56d7e-dirty` / 358，启用 `pili.liquid=true`，保留 `com.example.piliplus` 身份及原签名；源码版本保持 `2.1.6+1`，候选的未提交状态单独标记。
+
+### Validation
+
+- 应用 `lib` 静态分析通过：0 error、0 warning，36 条既有 info。19 个有效测试文件共 166 项通过，覆盖删除一致性、分页、旧请求隔离、多选、搜索状态、滚动位置、动态页旋转、嵌套返回、Liquid、Surface 交接、无缝转场和 SponsorBlock。
+- 现有孤立诊断测试 `test/services/rotation_diagnostics_analyzer_test.dart` 引用不存在的实现，保留原文件并排除执行；其他现存有效测试均执行。原测试内容已按备份哈希核对未改变。
+- `.patch` 文件保留合法的空白上下文行，通过 `.gitattributes` 仅关闭其行尾空白检查；普通源码空白检查继续有效，工作区及合并索引差异检查通过。
+- ARM64 Release 构建成功（547.4 秒）；APK 为 `com.example.piliplus`、`2.1.6-local-481d56d7e-dirty` / 358，仅包含 `arm64-v8a`。验证 V2 签名与原证书一致，Release Manifest 启用 Impeller、不强制渲染后端、不可调试。交付包 24,706,288 字节，SHA-256 `2BA44AAACE3105B0F27D2308C2D287F66DE0958476648F9F7877247A4D98BAEA`，存放在 `dist/`，附同名校验说明。
+- 设备连接后，在 PLK110（`3B15AX00SSE00000`）核验原安装版本 `2.1.4-af26290e0` / 276 和签名，备份原 APK，再通过 `adb install -r` 保留数据覆盖安装成功。设备上的版本已更新为候选版本 / 358，安装文件 SHA-256 与交付包一致。未启动应用；播放器连续性、Liquid 视觉及真实删除流程仍需人工验收。
+
 ## 2026-09-22 - PiliPlus 2.1.4 / Flutter 3.47.4 正式版迁移
 
 - 上游基线为正式版 `ce17223a8d71338d0c452a05f8fc55e86a3bba64`（`2.1.4+1`）。迁移前本地头 `a0d6313389f8d1ee4dff6d744bc13dfe5bc6b98a` 保存在 `backup/local-piliplus-before-20260922-2.1.4-sync`；迁移从上游基线重新建立，没有合入该版本之后的 main 提交。

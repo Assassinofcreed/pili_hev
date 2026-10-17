@@ -3415,7 +3415,7 @@ class ScaffoldFeatureController<T extends Widget, U> {
 }
 
 typedef StandardBottomSheet = _StandardBottomSheet;
-typedef StandardBottomSheetState = _StandardBottomSheetState;
+typedef StandardBottomSheetState<T extends _StandardBottomSheet> = _StandardBottomSheetState<T>;
 
 class _StandardBottomSheet extends StatefulWidget {
   const _StandardBottomSheet({
@@ -3454,7 +3454,7 @@ class _StandardBottomSheet extends StatefulWidget {
   _StandardBottomSheetState createState() => _StandardBottomSheetState();
 }
 
-class _StandardBottomSheetState extends State<_StandardBottomSheet> {
+class _StandardBottomSheetState<T extends _StandardBottomSheet> extends State<T> {
   ParametricCurve<double> animationCurve = _standardBottomSheetCurve;
 
   @override
@@ -3472,7 +3472,7 @@ class _StandardBottomSheetState extends State<_StandardBottomSheet> {
   }
 
   @override
-  void didUpdateWidget(_StandardBottomSheet oldWidget) {
+  void didUpdateWidget(T oldWidget) {
     super.didUpdateWidget(oldWidget);
     assert(widget.animationController == oldWidget.animationController);
   }

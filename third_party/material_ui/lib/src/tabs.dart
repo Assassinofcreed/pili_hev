@@ -354,8 +354,11 @@ class _TabStyle extends AnimatedWidget {
 
 typedef TabBarLayoutCallback = _LayoutCallback;
 
-typedef _LayoutCallback =
-    void Function(List<double> xOffsets, TextDirection textDirection, double width);
+typedef _LayoutCallback = void Function(
+  List<double> xOffsets,
+  TextDirection textDirection,
+  double width,
+);
 
 typedef TabLabelBarRenderer = _TabLabelBarRenderer;
 
@@ -2251,9 +2254,8 @@ class _TabBarState extends State<TabBar> {
 
     if (widget.isScrollable) {
       final EdgeInsetsGeometry? effectivePadding = effectiveTabAlignment == TabAlignment.startOffset
-          ? const EdgeInsetsDirectional.only(
-              start: _kStartOffset,
-            ).add(widget.padding ?? EdgeInsets.zero)
+          ? const EdgeInsetsDirectional.only(start: _kStartOffset)
+                .add(widget.padding ?? EdgeInsets.zero)
           : widget.padding;
 
       tabBar = ScrollConfiguration(
@@ -2302,9 +2304,8 @@ class _TabBarState extends State<TabBar> {
     return Material(
       type: MaterialType.transparency,
       child: MediaQuery(
-        data: MediaQuery.of(
-          context,
-        ).copyWith(textScaler: widget.textScaler ?? tabBarTheme.textScaler),
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: widget.textScaler ?? tabBarTheme.textScaler),
         child: tabBar,
       ),
     );
