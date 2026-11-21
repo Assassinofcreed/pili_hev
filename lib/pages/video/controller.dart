@@ -33,6 +33,7 @@ import 'package:PiliPlus/models_new/video/video_detail/data.dart';
 import 'package:PiliPlus/models_new/video/video_detail/episode.dart' as ugc;
 import 'package:PiliPlus/models_new/video/video_pbp/data.dart';
 import 'package:PiliPlus/models_new/video/video_play_info/subtitle.dart';
+import 'package:PiliPlus/models_new/video/video_play_info/danmaku_mask.dart';
 import 'package:PiliPlus/models_new/video/video_stein_edgeinfo/data.dart';
 import 'package:PiliPlus/pages/audio/view.dart';
 import 'package:PiliPlus/pages/common/publish/publish_route.dart';
@@ -84,6 +85,7 @@ class VideoDetailController extends GetxController
   late String bvid;
   late int aid;
   late final RxInt cid;
+  final Rxn<DanmakuMaskInfo> danmakuMask = Rxn();
   int? epId;
   int? seasonId;
   int? pgcType;
@@ -1111,6 +1113,7 @@ class VideoDetailController extends GetxController
   late bool continuePlayingPart = Pref.continuePlayingPart;
 
   Future<void> _queryPlayInfo() async {
+    final requestedCid = cid.value;
     vttSubtitles.clear();
     vttSubtitlesIndex.value = 0;
     if (plPlayerController.showViewPoints) {
@@ -1118,11 +1121,20 @@ class VideoDetailController extends GetxController
     }
     final res = await VideoHttp.playInfo(
       bvid: bvid,
-      cid: cid.value,
+      cid: requestedCid,
       seasonId: seasonId,
       epId: epId,
     );
     if (res case Success(:final response)) {
+      if (cid.value == requestedCid) {
+        danmakuMask.value = response.danmakuMask?.cid == requestedCid
+            ? response.danmakuMask
+            : null;
+        debugPrint(
+          '[DanmakuMask] cid=$requestedCid '
+          'metadata=${danmakuMask.value != null}',
+        );
+      }
       // interactive video
       if (isUgc && graphVersion == null) {
         try {
@@ -1268,6 +1280,7 @@ class VideoDetailController extends GetxController
   }
 
   void onReset({bool isStein = false}) {
+    danmakuMask.value = null;
     if (isFileSource) {
       cacheLocalProgress();
     }

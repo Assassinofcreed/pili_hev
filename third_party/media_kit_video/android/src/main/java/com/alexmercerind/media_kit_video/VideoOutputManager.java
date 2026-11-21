@@ -44,6 +44,25 @@ public class VideoOutputManager {
         }
     }
 
+    public void captureFrame(long handle, MethodChannel.Result result) {
+        synchronized (lock) {
+            final VideoOutput output = videoOutputs.get(handle);
+            if (output == null) {
+                result.error("capture_unavailable", "Video output is disposed", null);
+                return;
+            }
+            output.captureFrame(result);
+        }
+    }
+
+    public void captureBitmap(long handle, VideoOutput.FrameCallback callback) {
+        synchronized (lock) {
+            final VideoOutput output = videoOutputs.get(handle);
+            if (output == null) callback.error("Video output is disposed");
+            else output.captureBitmap(callback);
+        }
+    }
+
     public void dispose(long handle) {
         synchronized (lock) {
             Log.i("media_kit", String.format(Locale.ENGLISH, "com.alexmercerind.media_kit_video.VideoOutputManager.dispose: %d", handle));

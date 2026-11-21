@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/menu_row.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
@@ -272,9 +274,33 @@ mixin HeaderMixin<T extends StatefulWidget> on State<T> {
                             },
                             text: '滚动弹幕固定速度',
                           ),
+                          if (!isLive)
+                            ActionRowLineItem(
+                              selectStatus:
+                                  DanmakuOptions.danmakuFaceMask.value,
+                              onTap: () {
+                                DanmakuOptions.danmakuFaceMask.value =
+                                    !DanmakuOptions.danmakuFaceMask.value;
+                                setState(() {});
+                                unawaited(
+                                  DanmakuOptions.save(
+                                    plPlayerController.danmakuOpacity.value,
+                                  ),
+                                );
+                              },
+                              text: '人物防挡',
+                            ),
                         ],
                       ),
                     ),
+                    if (!isLive)
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          '优先使用官方人物遮罩；Android 无官方遮罩时在本机生成人物轮廓，性能不足时自动切回人脸防挡',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [

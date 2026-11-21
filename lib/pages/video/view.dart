@@ -2123,6 +2123,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                           playerController: plPlayerController!,
                           isFullScreen: plPlayerController!.isFullScreen.value,
                           isFileSource: videoDetailController.isFileSource,
+                          mask: videoDetailController.danmakuMask.value,
                           size: Size(width, height),
                         ),
                       ),

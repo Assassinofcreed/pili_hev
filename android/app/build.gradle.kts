@@ -142,3 +142,10 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Bundled model: face masking must also work without Google Play Services.
+    implementation("com.google.mlkit:face-detection:16.1.7")
+    implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
+    testImplementation("junit:junit:4.13.2")
+}

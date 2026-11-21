@@ -33,6 +33,13 @@ public class MediaKitVideoPlugin implements FlutterPlugin, MethodCallHandler, Ac
     private VideoOutputManager videoOutputManager;
     private final Object lock = new Object();
 
+    public void captureVideoFrame(long handle, VideoOutput.FrameCallback callback) {
+        synchronized (lock) {
+            if (videoOutputManager == null) callback.error("Video output manager is not ready");
+            else videoOutputManager.captureBitmap(handle, callback);
+        }
+    }
+
     @Override
     public void onAttachedToActivity(@NonNull ActivityPluginBinding activityPluginBinding) {
         synchronized (lock) {
@@ -97,6 +104,15 @@ public class MediaKitVideoPlugin implements FlutterPlugin, MethodCallHandler, Ac
                 }
             }
             switch (call.method) {
+                case "VideoOutputManager.CaptureFrame": {
+                    final String handle = call.argument("handle");
+                    if (handle == null) {
+                        result.error("capture_unavailable", "Missing video handle", null);
+                    } else {
+                        videoOutputManager.captureFrame(Long.parseLong(handle), result);
+                    }
+                    break;
+                }
                 case "VideoOutputManager.Create": {
                     final String handle = call.argument("handle");
                     final String backend = call.argument("backend");

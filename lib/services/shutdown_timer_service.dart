@@ -34,6 +34,8 @@ final shutdownTimerService = ShutdownTimerService._internal();
 class ShutdownTimerService {
   ShutdownTimerService._internal();
 
+  static const List<int> presetDurations = [0, 15, 30, 45, 60];
+
   VoidCallback? onPause;
   ValueGetter<bool>? isPlaying;
 
@@ -42,6 +44,11 @@ class ShutdownTimerService {
   Timer? _shutdownTimer;
   bool get isActive => _shutdownTimer?.isActive ?? false;
   int _durationInMinutes = 0;
+  int get durationInMinutes => _durationInMinutes;
+  bool get hasCustomDuration =>
+      _durationInMinutes > 0 && !presetDurations.contains(_durationInMinutes);
+  String get currentDurationLabel =>
+      _durationInMinutes == 0 ? '禁用' : _format(_durationInMinutes);
   _ShutdownType _shutdownType = .pause;
 
   bool _isWaiting = false;
@@ -74,6 +81,14 @@ class ShutdownTimerService {
       Duration(minutes: durationInMinutes),
       _handleShutdown,
     );
+  }
+
+  void setDuration(int durationInMinutes) {
+    _startShutdownTimer(durationInMinutes);
+  }
+
+  void showCustomTimePicker(BuildContext context) {
+    _showTimePickerDialog(context);
   }
 
   void _handleShutdown() {
@@ -171,10 +186,10 @@ class ShutdownTimerService {
   }
 
   void _showTimePickerDialog(
-    BuildContext context,
-    VoidCallback onCountdown,
-    StateSetter setState,
-  ) {
+    BuildContext context, [
+    VoidCallback? onCountdown,
+    StateSetter? setState,
+  ]) {
     final values = _parseMinutes(_durationInMinutes);
     var hour = values.$1;
     var minute = values.$2;
@@ -221,8 +236,8 @@ class ShutdownTimerService {
             onPressed: () {
               Navigator.pop(context);
               _startShutdownTimer(hour * 60 + minute);
-              onCountdown();
-              setState(() {});
+              onCountdown?.call();
+              setState?.call(() {});
             },
             child: const Text('确认'),
           ),
@@ -238,8 +253,8 @@ class ShutdownTimerService {
     BuildContext context, {
     required bool isFullScreen,
     bool isLive = false,
+    bool showTimeSelection = true,
   }) {
-    const Set<int> scheduleTimeMinutes = {0, 15, 30, 45, 60};
     const TextStyle titleStyle = TextStyle(fontSize: 14);
     if (isLive) {
       _waitUntilCompleted = false;
@@ -261,42 +276,50 @@ class ShutdownTimerService {
                   alignment: .center,
                   clipBehavior: .none,
                   children: [
-                    const Text('定时关闭', style: titleStyle),
+                    Text(
+                      showTimeSelection ? '定时关闭' : '定时高级选项',
+                      style: titleStyle,
+                    ),
                     Positioned(top: 0, bottom: 0, right: 16, child: countdown),
                   ],
                 ),
-                const SizedBox(height: 10),
-                ...{...scheduleTimeMinutes, _durationInMinutes}
-                    .sorted(Comparable.compare)
-                    .map(
-                      (minutes) => ListTile(
-                        dense: true,
-                        onTap: () {
-                          Navigator.pop(context);
-                          _startShutdownTimer(minutes);
-                        },
-                        title: Text(
-                          switch (minutes) {
-                            0 => '禁用',
-                            _ => _format(minutes),
+                if (showTimeSelection) ...[
+                  const SizedBox(height: 10),
+                  ...{...presetDurations, _durationInMinutes}
+                      .sorted(Comparable.compare)
+                      .map(
+                        (minutes) => ListTile(
+                          dense: true,
+                          onTap: () {
+                            Navigator.pop(context);
+                            _startShutdownTimer(minutes);
                           },
-                          style: titleStyle,
+                          title: Text(
+                            switch (minutes) {
+                              0 => '禁用',
+                              _ => _format(minutes),
+                            },
+                            style: titleStyle,
+                          ),
+                          trailing: _durationInMinutes == minutes
+                              ? Icon(
+                                  size: 20,
+                                  Icons.done,
+                                  color: theme.colorScheme.primary,
+                                )
+                              : null,
                         ),
-                        trailing: _durationInMinutes == minutes
-                            ? Icon(
-                                size: 20,
-                                Icons.done,
-                                color: theme.colorScheme.primary,
-                              )
-                            : null,
                       ),
+                  ListTile(
+                    dense: true,
+                    onTap: () => _showTimePickerDialog(
+                      context,
+                      onCountdown,
+                      setState,
                     ),
-                ListTile(
-                  dense: true,
-                  onTap: () =>
-                      _showTimePickerDialog(context, onCountdown, setState),
-                  title: const Text('自定义', style: titleStyle),
-                ),
+                    title: const Text('自定义', style: titleStyle),
+                  ),
+                ],
                 if (!isLive) ...[
                   Builder(
                     builder: (context) {
@@ -360,12 +383,13 @@ class ShutdownTimerService {
   }
 }
 
-typedef ShutdownStatefulWidgetBuilder = Widget Function(
-  BuildContext context,
-  Widget countdown,
-  VoidCallback onCountdown,
-  StateSetter setState,
-);
+typedef ShutdownStatefulWidgetBuilder =
+    Widget Function(
+      BuildContext context,
+      Widget countdown,
+      VoidCallback onCountdown,
+      StateSetter setState,
+    );
 
 class ShutdownPanel extends StatefulWidget {
   const ShutdownPanel({

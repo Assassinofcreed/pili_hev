@@ -153,6 +153,7 @@ test*
 !/test/
 /test/*
 !/test/common/
+!/test/utils/
 /test/common/*
 !/test/common/widgets/
 /test/common/widgets/*
@@ -166,9 +167,12 @@ test*
 !/test/http/
 /test/http/*
 !/test/http/user_later_delete_test.dart
+!/test/http/dynamics_upower_filter_test.dart
 !/test/pages/
 /test/pages/*
 !/test/pages/settings_search_test.dart
+!/test/pages/danmaku/
+!/test/pages/danmaku/danmaku_mask_layer_test.dart
 !/test/pages/later/
 /test/pages/later/*
 !/test/pages/later/later_selection_delete_test.dart

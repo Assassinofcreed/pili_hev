@@ -5,8 +5,21 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager.LayoutParams
 import com.ryanheise.audioservice.AudioServiceActivity
+import io.flutter.embedding.engine.FlutterEngine
+import com.alexmercerind.media_kit_video.MediaKitVideoPlugin
 
 class MainActivity : AudioServiceActivity() {
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        if (!flutterEngine.plugins.has(LocalFaceMaskPlugin::class.java)) {
+            flutterEngine.plugins.add(LocalFaceMaskPlugin { handle, callback ->
+                val video = flutterEngine.plugins.get(MediaKitVideoPlugin::class.java) as? MediaKitVideoPlugin
+                if (video == null) callback.error("Video plugin is not ready")
+                else video.captureVideoFrame(handle, callback)
+            })
+        }
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (AndroidHelper.isFoldable) {

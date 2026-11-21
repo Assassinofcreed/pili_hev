@@ -3,6 +3,7 @@ import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:canvas_danmaku/canvas_danmaku.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 
 abstract final class DanmakuOptions {
   static final Set<int> blockTypes = Pref.danmakuBlockType;
@@ -20,6 +21,7 @@ abstract final class DanmakuOptions {
   static bool danmakuStatic2Scroll = Pref.danmakuStatic2Scroll;
   static bool danmakuMassiveMode = Pref.danmakuMassiveMode;
   static double danmakuLineHeight = Pref.danmakuLineHeight;
+  static final danmakuFaceMask = ValueNotifier(Pref.danmakuFaceMask);
 
   static bool get sameFontScale => danmakuFontScale == danmakuFontScaleFS;
 
@@ -62,6 +64,7 @@ abstract final class DanmakuOptions {
       SettingBoxKey.danmakuFixedV: danmakuFixedV,
       SettingBoxKey.danmakuWeight: danmakuWeight,
       SettingBoxKey.danmakuOpacity: danmakuOpacity,
+      SettingBoxKey.danmakuFaceMask: danmakuFaceMask.value,
     });
   }
 }

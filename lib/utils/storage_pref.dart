@@ -603,6 +603,9 @@ abstract final class Pref {
   static bool get antiGoodsDyn =>
       _setting.get(SettingBoxKey.antiGoodsDyn, defaultValue: false);
 
+  static bool get hideUpowerExclusiveDyn =>
+      _setting.get(SettingBoxKey.hideUpowerExclusiveDyn, defaultValue: true);
+
   static bool get antiGoodsReply =>
       _setting.get(SettingBoxKey.antiGoodsReply, defaultValue: false);
 
@@ -888,6 +891,9 @@ abstract final class Pref {
 
   static double get danmakuOpacity =>
       _setting.get(SettingBoxKey.danmakuOpacity, defaultValue: 1.0);
+
+  static bool get danmakuFaceMask =>
+      _setting.get(SettingBoxKey.danmakuFaceMask, defaultValue: true);
 
   static double get danmakuFontScale => _setting.get(
     SettingBoxKey.danmakuFontScale,

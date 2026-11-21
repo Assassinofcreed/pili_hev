@@ -40,7 +40,7 @@ import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliPlus/services/shutdown_timer_service.dart'
-    show shutdownTimerService, ShutdownPanel;
+    show shutdownTimerService, ShutdownPanel, ShutdownTimerService;
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/android/bindings.g.dart';
@@ -379,6 +379,85 @@ class HeaderControlState extends State<HeaderControl>
             child: ListView(
               padding: const EdgeInsets.symmetric(vertical: 14),
               children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(
+                        Icons.hourglass_top_outlined,
+                        size: 20,
+                      ),
+                      title: const Text('定时关闭', style: titleStyle),
+                      subtitle: ShutdownPanel(
+                        buildCountdownText: (text) => Text(text ?? '未启用'),
+                        builder:
+                            (
+                              context,
+                              countdown,
+                              onCountdown,
+                              setState,
+                            ) => countdown,
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        start: 56,
+                        end: 16,
+                        bottom: 8,
+                      ),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ...ShutdownTimerService.presetDurations.map((
+                            minutes,
+                          ) {
+                            final selected =
+                                shutdownTimerService.durationInMinutes ==
+                                minutes;
+                            return ActionRowLineItem(
+                              selectStatus: selected,
+                              text: minutes == 0
+                                  ? '禁用'
+                                  : '${minutes.toString()}分钟',
+                              onTap: () {
+                                Get.back();
+                                shutdownTimerService.setDuration(minutes);
+                              },
+                            );
+                          }),
+                          ActionRowLineItem(
+                            selectStatus:
+                                shutdownTimerService.hasCustomDuration,
+                            text: shutdownTimerService.hasCustomDuration
+                                ? '自定义 ${shutdownTimerService.currentDurationLabel}'
+                                : '自定义',
+                            onTap: () {
+                              Get.back();
+                              shutdownTimerService.showCustomTimePicker(
+                                this.context,
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                    ListTile(
+                      dense: true,
+                      onTap: () {
+                        Get.back();
+                        shutdownTimerService.showScheduleExitDialog(
+                          this.context,
+                          isFullScreen: isFullScreen,
+                          showTimeSelection: false,
+                        );
+                      },
+                      leading: const Icon(Icons.tune, size: 20),
+                      title: const Text('定时高级选项', style: titleStyle),
+                    ),
+                  ],
+                ),
                 ListTile(
                   dense: true,
                   onTap: () {
@@ -423,30 +502,6 @@ class HeaderControlState extends State<HeaderControl>
                     leading: const Icon(Icons.image_outlined, size: 20),
                     title: const Text('保存封面', style: titleStyle),
                   ),
-                ListTile(
-                  dense: true,
-                  onTap: () {
-                    Get.back();
-                    shutdownTimerService.showScheduleExitDialog(
-                      this.context,
-                      isFullScreen: isFullScreen,
-                    );
-                  },
-                  leading: const Icon(Icons.hourglass_top_outlined, size: 20),
-                  title: const Text('定时关闭', style: titleStyle),
-                  subtitle: shutdownTimerService.isActive
-                      ? ShutdownPanel(
-                          buildCountdownText: (text) =>
-                              Text(text == null ? '已结束' : '剩余 $text'),
-                          builder: (
-                            context,
-                            countdown,
-                            onCountdown,
-                            setState,
-                          ) => countdown,
-                        )
-                      : null,
-                ),
                 if (!isFileSource) ...[
                   ListTile(
                     dense: true,

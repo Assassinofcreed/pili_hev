@@ -4,12 +4,16 @@
 package com.alexmercerind.media_kit_video;
 
 import android.graphics.Canvas;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.Build;
 import android.os.Looper;
 import android.util.Log;
 import android.view.Surface;
+import android.view.PixelCopy;
 
 import java.lang.reflect.Method;
 import java.util.HashMap;
@@ -38,6 +42,8 @@ public class VideoOutput {
     private long surfaceGeneration;
     private int surfaceWidth;
     private int surfaceHeight;
+    private HandlerThread captureThread;
+    private boolean capturePending;
 
     private final long handle;
     private final MethodChannel channelReference;
@@ -120,6 +126,7 @@ public class VideoOutput {
                 surfaceProducer.release();
             }
             surface = null;
+            if (!capturePending && captureThread != null) captureThread.quitSafely();
             log("disposed", String.format(Locale.ENGLISH, "generation=%d", surfaceGeneration));
         }
 
@@ -181,6 +188,115 @@ public class VideoOutput {
             surfaceTextureEntry.surfaceTexture().setDefaultBufferSize(width, height);
             surfaceWidth = width;
             surfaceHeight = height;
+        }
+    }
+
+    /** Success transfers bitmap ownership to the consumer, which must recycle it. */
+    public interface FrameCallback {
+        void success(Bitmap bitmap, int width, int height, long generation);
+        void error(String message);
+    }
+
+    /** Legacy Dart pixel adapter; inference uses captureBitmap directly. */
+    public void captureFrame(MethodChannel.Result result) {
+        final Handler main = new Handler(Looper.getMainLooper());
+        captureBitmap(new FrameCallback() {
+            @Override
+            public void success(Bitmap bitmap, int width, int height, long generation) {
+                try {
+                    final int[] colors = new int[width * height];
+                    bitmap.getPixels(colors, 0, width, 0, 0, width, height);
+                    final byte[] rgba = new byte[colors.length * 4];
+                    for (int i = 0; i < colors.length; i++) {
+                        rgba[i * 4] = (byte) (colors[i] >>> 16);
+                        rgba[i * 4 + 1] = (byte) (colors[i] >>> 8);
+                        rgba[i * 4 + 2] = (byte) colors[i];
+                        rgba[i * 4 + 3] = (byte) 255;
+                    }
+                    final HashMap<String, Object> frame = new HashMap<>();
+                    frame.put("width", width);
+                    frame.put("height", height);
+                    frame.put("rgba", rgba);
+                    main.post(() -> result.success(frame));
+                } catch (RuntimeException error) {
+                    error(error.toString());
+                } finally {
+                    bitmap.recycle();
+                }
+            }
+
+            @Override
+            public void error(String message) {
+                main.post(() -> result.error("capture_unavailable", message, null));
+            }
+        });
+    }
+
+    /** Read the latest video buffer without copying video pixels through Dart. */
+    public void captureBitmap(FrameCallback callback) {
+        final Surface source;
+        final long generation;
+        final int width;
+        final int height;
+        final Handler worker;
+        synchronized (lock) {
+            if (Build.VERSION.SDK_INT < 24 || disposed || surface == null ||
+                    !surface.isValid() || surfaceWidth <= 0 || surfaceHeight <= 0) {
+                callback.error("Video Surface is not ready");
+                return;
+            }
+            if (capturePending) {
+                callback.error("A video copy is already pending");
+                return;
+            }
+            final double scale = Math.min(1.0, 640.0 / Math.max(surfaceWidth, surfaceHeight));
+            width = Math.max(1, (int) Math.round(surfaceWidth * scale));
+            height = Math.max(1, (int) Math.round(surfaceHeight * scale));
+            source = surface;
+            generation = surfaceGeneration;
+            if (captureThread == null) {
+                captureThread = new HandlerThread("pili-video-copy");
+                captureThread.start();
+            }
+            worker = new Handler(captureThread.getLooper());
+            capturePending = true;
+        }
+        worker.post(() -> {
+            Bitmap bitmap = null;
+            try {
+                bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                final Bitmap target = bitmap;
+                PixelCopy.request(source, target, code -> {
+                    try {
+                        final boolean stale;
+                        synchronized (lock) {
+                            stale = disposed || generation != surfaceGeneration;
+                        }
+                        if (stale || code != PixelCopy.SUCCESS) {
+                            target.recycle();
+                            callback.error(stale ? "Video Surface changed during copy" : "PixelCopy code=" + code);
+                            return;
+                        }
+                        callback.success(target, width, height, generation);
+                    } catch (RuntimeException error) {
+                        if (!target.isRecycled()) target.recycle();
+                        callback.error(error.toString());
+                    } finally {
+                        finishCapture();
+                    }
+                }, worker);
+            } catch (RuntimeException error) {
+                if (bitmap != null) bitmap.recycle();
+                finishCapture();
+                callback.error(error.toString());
+            }
+        });
+    }
+
+    private void finishCapture() {
+        synchronized (lock) {
+            capturePending = false;
+            if (disposed && captureThread != null) captureThread.quitSafely();
         }
     }
 
