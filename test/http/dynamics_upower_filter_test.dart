@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/dynamics.dart';
 import 'package:PiliPlus/http/init.dart';
@@ -34,6 +35,19 @@ void main() {
       ..add(
         InterceptorsWrapper(
           onRequest: (options, handler) {
+            if (options.path == '/x/frontend/finger/spi') {
+              handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: {
+                    'code': 0,
+                    'data': {'b_3': 'test-buvid3', 'b_4': 'test-buvid4'},
+                  },
+                ),
+              );
+              return;
+            }
             requests.add(options);
             handler.resolve(
               Response(
@@ -300,6 +314,10 @@ void main() {
       '充电专属',
     );
     expect(requests.single.path, Api.dynamicDetail);
+    expect(
+      requests.single.queryParameters['features'],
+      Constants.dynDetailFeatures,
+    );
   });
 }
 

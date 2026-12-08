@@ -366,7 +366,7 @@ mixin BaseLaterController
       );
     } else if (rawList.isEmpty) {
       isEnd = true;
-      if (hasFooter == true) loadingState.refresh();
+      if (hasFooter) loadingState.refresh();
     } else if (loadingState.value case Success(:final response)) {
       response?.addAll(visibleList);
       isEnd = rawEnded;
@@ -1041,8 +1041,11 @@ class LaterController extends MultiSelectController<LaterData, LaterItemModel>
   static String tagFor(String scope, LaterViewType type) =>
       '$scope:${type.type}';
 
-  final refreshKey = GlobalKey<custom_refresh.RefreshIndicatorState>();
+  @override
+  final GlobalKey<custom_refresh.RefreshIndicatorState> refreshKey =
+      GlobalKey();
 
+  @override
   Future<void> showRefresh() {
     if (deleteBusy.value) return Future<void>.value();
     return refreshKey.currentState?.show() ?? onRefresh();

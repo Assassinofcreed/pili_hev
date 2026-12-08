@@ -7,10 +7,9 @@ import 'package:PiliPlus/models/common/setting_type.dart';
 import 'package:PiliPlus/pages/search/controller.dart' show DebounceStreamState;
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/waterfall.dart';
+import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart' hide ListTile;
-import 'package:waterfall_flow/waterfall_flow.dart'
-    hide SliverWaterfallFlowDelegateWithMaxCrossAxisExtent;
 
 const _searchableSettingTypes = <SettingType>[
   SettingType.extraSetting,
@@ -19,6 +18,9 @@ const _searchableSettingTypes = <SettingType>[
   SettingType.videoSetting,
   SettingType.playSetting,
   SettingType.styleSetting,
+  SettingType.dmSetting,
+  SettingType.dynSetting,
+  SettingType.replySetting,
 ];
 
 @immutable
@@ -153,11 +155,8 @@ class _SettingsSearchPageState
               sliver: Obx(
                 () => _list.isEmpty
                     ? const HttpError()
-                    : SliverWaterfallFlow(
-                        gridDelegate:
-                            SliverWaterfallFlowDelegateWithMaxCrossAxisExtent(
-                              maxCrossAxisExtent: Grid.smallCardWidth * 2,
-                            ),
+                    : SliverMasonryGrid(
+                        gridDelegate: gridDelegate,
                         delegate: SliverChildBuilderDelegate(
                           (_, index) {
                             final result = _list[index];
@@ -176,4 +175,8 @@ class _SettingsSearchPageState
       ),
     );
   }
+
+  late final gridDelegate = SliverSimpleGridDelegateWithMaxCrossAxisExtent_(
+    maxCrossAxisExtent: Grid.smallCardWidth * 2,
+  );
 }

@@ -43,6 +43,7 @@ class _ZonePageState extends State<ZonePage>
     super.build(context);
     final chrome = MainChromeInsets.of(context);
     return refreshIndicator(
+      key: controller.refreshKey,
       onRefresh: controller.onRefresh,
       child: CustomScrollView(
         controller: controller.scrollController,

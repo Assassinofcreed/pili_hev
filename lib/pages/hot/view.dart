@@ -64,6 +64,7 @@ class _HotPageState extends State<HotPage>
     super.build(context);
     final chrome = MainChromeInsets.of(context);
     return refreshIndicator(
+      key: controller.refreshKey,
       onRefresh: controller.onRefresh,
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),

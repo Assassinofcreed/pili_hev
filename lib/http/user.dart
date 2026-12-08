@@ -59,16 +59,17 @@ abstract final class UserHttp {
   // 稍后再看
   static Future<LoadingState<LaterData>> seeYouLater({
     required int page,
-    int pageSize = 20,
+    int? pageSize,
     int viewed = 0,
     String keyword = '',
     bool asc = false,
+    int ps = 20,
   }) async {
     final res = await Request().get(
       Api.seeYouLater,
       queryParameters: await WbiSign.makSign({
         'pn': page,
-        'ps': pageSize,
+        'ps': pageSize ?? ps,
         'viewed': viewed,
         'key': keyword,
         'asc': asc,
@@ -120,12 +121,13 @@ abstract final class UserHttp {
     int? max,
     int? viewAt,
     Account? account,
+    int ps = 20,
   }) async {
     final res = await Request().get(
       Api.historyList,
       queryParameters: {
         'type': type,
-        'ps': 20,
+        'ps': ps,
         'max': max ?? 0,
         'view_at': viewAt ?? 0,
       },
@@ -223,9 +225,9 @@ abstract final class UserHttp {
   }
 
   // 移除已观看
-  static Future<LoadingState<void>> toViewDel({required String aids}) async {
+  static Future<LoadingState<void>> toViewDel({required Object aids}) async {
     final parsedAids = <int>{};
-    for (final value in aids.split(',')) {
+    for (final value in aids.toString().split(',')) {
       final aid = int.tryParse(value.trim());
       if (aid == null || aid <= 0) {
         return const Error('视频 ID 无效');
