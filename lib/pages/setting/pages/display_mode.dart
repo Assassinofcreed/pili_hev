@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:material_ui/material_ui.dart';
 
 class SetDisplayMode extends StatefulWidget {
@@ -62,9 +63,16 @@ class _SetDisplayModeState extends State<SetDisplayMode> {
 
   @override
   Widget build(BuildContext context) {
+    final useLiquidGlass = PiliGlass.enabled;
+    final topClearance = useLiquidGlass
+        ? PiliGlass.appBarClearance(context)
+        : 0.0;
     return SimpleScaffold(
-      appBar: AppBar(title: const Text('屏幕帧率设置')),
-      body: Column(
+      extendBodyBehindAppBar: useLiquidGlass,
+      appBar: const PiliGlassAppBar(title: Text('屏幕帧率设置')),
+      body: Padding(
+        padding: EdgeInsets.only(top: topClearance),
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
@@ -102,6 +110,7 @@ class _SetDisplayModeState extends State<SetDisplayMode> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

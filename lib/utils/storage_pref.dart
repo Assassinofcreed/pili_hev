@@ -173,11 +173,12 @@ abstract final class Pref {
 
   static List<Color> get blockColor {
     final list = _setting.get(SettingBoxKey.blockColor) as List?;
-    if (list == null || list.length != SegmentType.values.length) {
+    if (list == null || list.length > SegmentType.values.length) {
       return SegmentType.values.map((i) => i.color).toList();
     }
     return SegmentType.values.map(
       (item) {
+        if (item.index >= list.length) return item.color;
         final String e = list[item.index];
         final color = e.isNotEmpty ? int.tryParse('FF$e', radix: 16) : null;
         return color != null ? Color(color) : item.color;
@@ -385,10 +386,20 @@ abstract final class Pref {
   static bool get blockToast =>
       _setting.get(SettingBoxKey.blockToast, defaultValue: true);
 
-  static String get blockServer => _setting.get(
-    SettingBoxKey.blockServer,
-    defaultValue: HttpString.sponsorBlockBaseUrl,
-  );
+  static String get blockServer {
+    final server = (_setting.get(SettingBoxKey.blockServer) as String?)
+        ?.trim()
+        .replaceFirst(RegExp(r'/+$'), '');
+    return switch (server?.toLowerCase()) {
+      null ||
+      '' ||
+      'https://www.bsbsb.top' ||
+      'https://bsbsb.top' ||
+      'http://www.bsbsb.top' ||
+      'http://bsbsb.top' => HttpString.sponsorBlockBaseUrl,
+      _ => server!,
+    };
+  }
 
   static bool get blockTrack =>
       _setting.get(SettingBoxKey.blockTrack, defaultValue: !kDebugMode);

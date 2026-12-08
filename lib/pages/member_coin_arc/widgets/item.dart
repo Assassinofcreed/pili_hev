@@ -2,6 +2,7 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/seamless_video_transition.dart';
 import 'package:PiliPlus/common/widgets/sponsor_block_label.dart';
 import 'package:PiliPlus/common/widgets/stat/stat.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_v.dart';
@@ -30,8 +31,11 @@ class MemberCoinLikeItem extends StatelessWidget {
       cover: item.cover,
       aid: item.param,
     );
-    return Card(
-      child: InkWell(
+    return SeamlessVideoCardSource(
+      cover: item.cover,
+      borderRadius: const BorderRadius.all(Radius.circular(12)),
+      child: Card(
+        child: InkWell(
         onTap: () async {
           if (item.isPgc == true) {
             if (item.uri?.isNotEmpty == true) {
@@ -146,6 +150,7 @@ class MemberCoinLikeItem extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }

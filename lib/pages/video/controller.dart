@@ -743,7 +743,15 @@ class VideoDetailController extends GetxController
     playerInit();
   }
 
-  Future<void>? initPlayerIfNeeded(bool autoFullScreenFlag) {
+  Future<void>? seamlessPlayerInitGate;
+
+  Future<void> initPlayerIfNeeded(bool autoFullScreenFlag) async {
+    final gate = seamlessPlayerInitGate;
+    if (gate != null) {
+      await gate;
+      seamlessPlayerInitGate = null;
+      if (isClosed) return;
+    }
     if (_autoPlay.value ||
         (plPlayerController.preInitPlayer && !plPlayerController.processing) &&
             (isFileSource
@@ -753,7 +761,6 @@ class VideoDetailController extends GetxController
         autoFullScreenFlag: autoFullScreenFlag && _autoPlay.value,
       );
     }
-    return null;
   }
 
   Future<void> playerInit({

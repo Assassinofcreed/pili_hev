@@ -194,7 +194,7 @@ vec3 applyKyantDispersion(vec2 uv, vec2 offsetUv) {
 vec3 applySaturation(vec3 color, float saturation) {
 
     float luminance = dot(color, vec3(0.299, 0.587, 0.114));
-    return mix(vec3(luminance), color, saturation);
+    return clamp(mix(vec3(luminance), color, saturation), 0.0, 1.0);
 }
 // ===================================================
 // Final texture sampling after refraction
@@ -389,7 +389,10 @@ void main() {
     // Distortion band setup
     // ===============================
     float distAbsPx = abs(shapeDistPx);
-    float zoneLimit = u_distortionThicknessPx;
+    float maxKyantBand = min(lensHalfSizePx.x, lensHalfSizePx.y) * 0.92;
+    float zoneLimit = (u_refractionType == REFRACTION_KYANT)
+        ? min(u_distortionThicknessPx, maxKyantBand)
+        : u_distortionThicknessPx;
     float zoneMask  = step(distAbsPx, zoneLimit);
 
     // ===============================
@@ -494,7 +497,8 @@ void main() {
 
         // Public KyantRefraction amounts are positive; Kyant's effect passes
         // the shader a negative amount so the edge bends inward.
-        float displacement = -kyantCircleMap(zoneT) * u_distortion;
+        float maxKyantDisp = min(u_lensWidth, u_lensHeight) * 0.75;
+        float displacement = -kyantCircleMap(zoneT) * min(u_distortion, maxKyantDisp);
         vec2 displacementPx = displacement * kyantNormal;
         refrPx = magPx + displacementPx;
 

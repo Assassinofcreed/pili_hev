@@ -3864,7 +3864,9 @@ class _MenuPanelState extends State<_MenuPanel> {
           shape: shape,
           color: const Color(0x00000000),
           type: MaterialType.canvas,
-          clipBehavior: widget.clipBehavior,
+          clipBehavior: widget.clipBehavior == Clip.none
+              ? Clip.antiAlias
+              : widget.clipBehavior,
           child: panelContent,
         ),
       ),

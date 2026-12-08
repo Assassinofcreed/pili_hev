@@ -56,10 +56,14 @@ public class VideoOutputManager {
     }
 
     public void captureBitmap(long handle, VideoOutput.FrameCallback callback) {
+        captureBitmap(handle, 640, callback);
+    }
+
+    public void captureBitmap(long handle, int maxDimension, VideoOutput.FrameCallback callback) {
         synchronized (lock) {
             final VideoOutput output = videoOutputs.get(handle);
             if (output == null) callback.error("Video output is disposed");
-            else output.captureBitmap(callback);
+            else output.captureBitmap(maxDimension, callback);
         }
     }
 

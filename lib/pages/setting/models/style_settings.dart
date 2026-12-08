@@ -174,7 +174,7 @@ List<SettingsModel> get styleSettings => [
   ),
   SwitchModel(
     title: '无缝视频转场',
-    subtitle: '封面在卡片与播放器之间往返过渡；返回时不进入应用内小窗',
+    subtitle: '点击视频卡片以圆角容器无缝展开至播放页，返回时平滑收起',
     leading: const Icon(Icons.motion_photos_on_outlined),
     setKey: SettingBoxKey.seamlessVideoTransition,
     defaultVal: false,

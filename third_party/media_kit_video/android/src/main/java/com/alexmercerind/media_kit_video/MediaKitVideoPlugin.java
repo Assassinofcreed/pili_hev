@@ -34,9 +34,13 @@ public class MediaKitVideoPlugin implements FlutterPlugin, MethodCallHandler, Ac
     private final Object lock = new Object();
 
     public void captureVideoFrame(long handle, VideoOutput.FrameCallback callback) {
+        captureVideoFrame(handle, 640, callback);
+    }
+
+    public void captureVideoFrame(long handle, int maxDimension, VideoOutput.FrameCallback callback) {
         synchronized (lock) {
             if (videoOutputManager == null) callback.error("Video output manager is not ready");
-            else videoOutputManager.captureBitmap(handle, callback);
+            else videoOutputManager.captureBitmap(handle, maxDimension, callback);
         }
     }
 

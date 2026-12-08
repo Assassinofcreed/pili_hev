@@ -7,6 +7,7 @@ import 'package:PiliPlus/common/widgets/flutter/dyn_tab_bar.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/flutter/text_field/controller.dart';
 import 'package:PiliPlus/common/widgets/gesture/horizontal_drag_gesture_recognizer.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/pair.dart';
 import 'package:PiliPlus/common/widgets/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/scaffold/mini_scaffold.dart';
@@ -107,14 +108,25 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
 
   @override
   Widget build(BuildContext context) {
+    final useLiquidGlass = PiliGlass.enabled;
+    final topClearance = useLiquidGlass
+        ? PiliGlass.appBarClearance(context)
+        : 0.0;
     return SelectionTapRegionSurface(
       /// apply `lib/scripts/scrollable.patch`
       isScrolling: () => _scrollable?.shouldIgnorePointer ?? false,
       child: SimpleScaffold(
+        extendBodyBehindAppBar: useLiquidGlass,
         appBar: _buildAppBar(),
-        body: Padding(
-          padding: EdgeInsets.only(left: padding.left, right: padding.right),
-          child: _buildBody(),
+        body: MainChromeInsets(
+          insets: MainChromeInsets.merge(
+            MainChromeInsets.of(context),
+            EdgeInsets.only(top: topClearance),
+          ),
+          child: Padding(
+            padding: EdgeInsets.only(left: padding.left, right: padding.right),
+            child: _buildBody(),
+          ),
         ),
         fab: SlideTransition(
           position: fabAnimation,
@@ -259,8 +271,8 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
     );
   }
 
-  PreferredSizeWidget _buildAppBar() => AppBar(
-    title: Padding(
+  PreferredSizeWidget _buildAppBar() {
+    final title = Padding(
       padding: const EdgeInsets.only(right: 12),
       child: Obx(
         () {
@@ -281,11 +293,16 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
           );
         },
       ),
-    ),
-    actions: isPortrait
+    );
+    final actions = isPortrait
         ? null
-        : [ratioWidget(maxWidth), const SizedBox(width: 16)],
-  );
+        : [ratioWidget(maxWidth), const SizedBox(width: 16)];
+    return PiliGlassAppBar(
+      title: title,
+      actions: actions,
+      current: AppBar(title: title, actions: actions),
+    );
+  }
 
   Widget _buildTabBar() {
     return SizedBox(
@@ -418,12 +435,19 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
   }
 
   Widget _buildPortrait(double padding) {
+    final topInset = PiliGlass.enabled
+        ? PiliGlass.appBarClearance(context)
+        : 0.0;
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: padding),
       child: NestedScrollView(
         scrollBehavior: const NoOverscrollIndicator(),
         headerSliverBuilder: (context, innerBoxIsScrolled) {
-          return [_buildDynPanel()];
+          return [
+            if (topInset > 0)
+              SliverToBoxAdapter(child: SizedBox(height: topInset)),
+            _buildDynPanel(),
+          ];
         },
         body: Column(
           children: [
@@ -437,6 +461,9 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
 
   Widget _buildHorizontal(double padding) {
     padding = padding / 4;
+    final topInset = PiliGlass.enabled
+        ? PiliGlass.appBarClearance(context)
+        : 0.0;
     final flex = controller.ratio[0].toInt();
     final flex1 = controller.ratio[1].toInt();
     final child = Row(
@@ -447,7 +474,8 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
             primary: true,
             slivers: [
               SliverPadding(
-                padding: .only(
+                padding: EdgeInsets.only(
+                  top: topInset,
                   left: padding,
                   bottom: this.padding.bottom + 100,
                 ),
@@ -459,7 +487,7 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
         Expanded(
           flex: flex1,
           child: Padding(
-            padding: EdgeInsets.only(right: padding),
+            padding: EdgeInsets.only(top: topInset, right: padding),
             child: MiniScaffold(
               body: Column(
                 children: [

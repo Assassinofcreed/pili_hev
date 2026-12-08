@@ -2,6 +2,7 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/seamless_video_transition.dart';
 import 'package:PiliPlus/common/widgets/sponsor_block_label.dart';
 import 'package:PiliPlus/common/widgets/stat/stat.dart';
 import 'package:PiliPlus/common/widgets/video_popup_menu.dart';
@@ -87,9 +88,12 @@ class VideoCardV extends StatelessWidget {
       cover: videoItem.cover,
       bvid: videoItem.bvid,
     );
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
+    return SeamlessVideoCardSource(
+      cover: videoItem.cover,
+      borderRadius: const BorderRadius.all(Radius.circular(12)),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
         Card(
           child: InkWell(
             onTap: onPushDetail,
@@ -113,7 +117,6 @@ class VideoCardV extends StatelessWidget {
                             width: maxWidth,
                             height: maxHeight,
                             borderRadius: const .vertical(top: .circular(12)),
-                            forceSeamlessVideoTransition: true,
                           ),
                           if (videoItem.goto == 'av')
                             SponsorBlockCoverBadge(
@@ -153,6 +156,7 @@ class VideoCardV extends StatelessWidget {
             ),
           ),
       ],
+      ),
     );
   }
 

@@ -27,7 +27,7 @@ void main() {
       final bytes = (await tester.runAsync(image.toByteData))!;
       int alpha(int x, int y) => bytes.getUint8((y * 100 + x) * 4 + 3);
       expect(alpha(50, 50), 255);
-      expect(alpha(50, 20), 255); // Expanded forehead region.
+      expect(alpha(50, 20), greaterThan(100)); // Expanded feathered forehead region.
       expect(alpha(5, 50), 0);
       expect(alpha(50, 95), 0);
     } finally {

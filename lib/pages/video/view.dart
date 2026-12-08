@@ -3,7 +3,6 @@ import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'package:PiliPlus/build_config.dart';
-import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/custom_icon.dart';
 import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
@@ -61,6 +60,7 @@ import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/pili_video_draw_policy.dart';
 import 'package:PiliPlus/plugin/pl_player/view/view.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/pili_filtered_video_surface.dart';
+import 'package:PiliPlus/plugin/pl_player/widgets/pili_video_texture.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/services/shutdown_timer_service.dart'
     show shutdownTimerService;
@@ -128,6 +128,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   bool _seamlessFirstFrameWatchStarted = false;
   late final AnimationController _seamlessSnapshotOpacity;
   late final Future<void> _seamlessTransitionFinished;
+  Timer? _seamlessFallbackTimer;
   AnimationController? _landscapeFullscreenTransition;
   AnimationController? _landscapeFullscreenOverlayTransition;
   StreamSubscription<bool>? _landscapeFullscreenSubscription;
@@ -136,6 +137,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     milliseconds: 700,
   );
   Size? _landscapeFullscreenViewport;
+  EdgeInsets? _landscapeFullscreenPadding;
   final _landscapeFullscreenPlayerKey = GlobalKey();
   TransformationController? _landscapeVideoTransformation;
   OverlayEntry? _landscapeFullscreenOverlayEntry;
@@ -157,6 +159,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   late final VideoDetailController videoDetailController;
   late final VideoReplyController _videoReplyController;
   PlPlayerController? plPlayerController;
+  SeamlessTransitionMode? _seamlessTransitionMode;
 
   // intro ctr
   late final CommonIntroController introController;
@@ -219,12 +222,16 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   void initState() {
     super.initState();
 
-    _showSeamlessSnapshot = seamlessTransitionTag != null;
+    _seamlessTransitionMode = SeamlessVideoTransitionCoordinator.instance
+        .modeFor(seamlessTransitionTag);
+    _showSeamlessSnapshot =
+        seamlessTransitionTag != null &&
+        _seamlessTransitionMode == SeamlessTransitionMode.coverToPlayer;
     _mountSeamlessPlayer = seamlessTransitionTag == null;
     _seamlessSnapshotOpacity = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 300),
-      value: seamlessTransitionTag == null ? 0 : 1,
+      duration: const Duration(milliseconds: 220),
+      value: _showSeamlessSnapshot ? 1 : 0,
     );
     _seamlessTransitionFinished = seamlessTransitionTag == null
         ? Future<void>.value()
@@ -276,17 +283,20 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
 
     if (videoDetailController.showReply) {
-      _videoReplyController = Get.put(
+      _videoReplyController = Get.put<VideoReplyController>(
         VideoReplyController(heroTag: heroTag),
         tag: heroTag,
       );
     }
 
+    videoDetailController.seamlessPlayerInitGate = seamlessTransitionTag == null
+        ? null
+        : _seamlessTransitionFinished;
     videoSourceInit();
 
     if (seamlessTransitionTag != null) {
       unawaited(_waitForSeamlessTransition());
-      Future<void>.delayed(const Duration(seconds: 15), () {
+      _seamlessFallbackTimer = Timer(const Duration(seconds: 15), () {
         if (mounted && _showSeamlessSnapshot) {
           setState(() {
             _mountSeamlessPlayer = true;
@@ -315,26 +325,36 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   Future<void> _waitForSeamlessTransition() async {
     await _seamlessTransitionFinished;
-    if (!mounted || !_showSeamlessSnapshot) {
+    if (!mounted) {
       return;
     }
-    await WidgetsBinding.instance.endOfFrame;
-    if (!mounted || !_showSeamlessSnapshot) {
-      return;
-    }
-    setState(() => _seamlessDeferredContentReady = true);
+    setState(() {
+      _seamlessDeferredContentReady = true;
+      _mountSeamlessPlayer = true;
+    });
     if (!videoDetailController.autoPlay) {
       _hideSeamlessSnapshot(animate: false);
     }
   }
 
   void _hideSeamlessSnapshot({bool animate = true}) {
+    _seamlessFallbackTimer?.cancel();
+    _seamlessFallbackTimer = null;
     if (!_showSeamlessSnapshot) {
+      if (!_mountSeamlessPlayer && mounted) {
+        setState(() => _mountSeamlessPlayer = true);
+      }
       return;
     }
-    setState(() => _showSeamlessSnapshot = false);
+    setState(() {
+      _showSeamlessSnapshot = false;
+      _mountSeamlessPlayer = true;
+    });
     if (animate) {
-      _seamlessSnapshotOpacity.animateTo(0);
+      _seamlessSnapshotOpacity.animateTo(
+        0,
+        duration: const Duration(milliseconds: 200),
+      );
     } else {
       _seamlessSnapshotOpacity.value = 0;
     }
@@ -353,9 +373,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     try {
       await _seamlessTransitionFinished;
       if (!mounted || !_showSeamlessSnapshot) return;
-      // Android now reports the first consumed texture frame. Mount behind the
-      // snapshot after arrival so that consuming that frame can actually occur.
-      setState(() => _mountSeamlessPlayer = true);
+      if (!_mountSeamlessPlayer) {
+        setState(() => _mountSeamlessPlayer = true);
+      }
       await WidgetsBinding.instance.endOfFrame;
       await videoController.waitUntilFirstFrameRendered.timeout(
         const Duration(seconds: 15),
@@ -364,9 +384,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     if (!mounted || !_showSeamlessSnapshot) {
       return;
     }
-    setState(() => _mountSeamlessPlayer = true);
-    await WidgetsBinding.instance.endOfFrame;
-    await Future<void>.delayed(const Duration(milliseconds: 96));
     await WidgetsBinding.instance.endOfFrame;
     if (mounted && _showSeamlessSnapshot) {
       _hideSeamlessSnapshot();
@@ -511,6 +528,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
     final plPlayerController = this.plPlayerController =
         videoDetailController.plPlayerController;
+    if (!_mountSeamlessPlayer && mounted) {
+      setState(() => _mountSeamlessPlayer = true);
+    }
     videoDetailController.autoPlay = true;
     plPlayerController
       ..addStatusLister(playerListener)
@@ -531,6 +551,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   @override
   void dispose() {
+    _seamlessFallbackTimer?.cancel();
+    _seamlessFallbackTimer = null;
     _cancelLandscapeFullscreenSubscription();
     _removeLandscapeFullscreenOverlay();
     _landscapeVideoFitWorker?.dispose();
@@ -549,9 +571,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
     if (!videoDetailController.isFileSource) {
       if (videoDetailController.isUgc) {
-        ugcIntroController
-          ..cancelTimer()
-          ..videoDetail.close();
+        ugcIntroController.cancelTimer();
       } else {
         pgcIntroController.cancelTimer();
       }
@@ -677,6 +697,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     final size = MediaQuery.sizeOf(context);
     maxWidth = size.width;
     final previousFullscreenViewport = _landscapeFullscreenViewport;
+    final previousFullscreenPadding = _landscapeFullscreenPadding;
     final activeOverlayRect = _currentLandscapeFullscreenOverlayRect;
     if (previousFullscreenViewport case final previousSize?
         when previousSize != size && _isLandscapeFullscreenOverlayActive) {
@@ -684,8 +705,24 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         targetFullscreen: isFullScreen,
         rebuild: false,
       );
+    } else if (previousFullscreenPadding != null &&
+        previousFullscreenPadding != padding &&
+        _isLandscapeFullscreenOverlayActive) {
+      final entry = _landscapeFullscreenOverlayEntry;
+      final overlay = Overlay.maybeOf(context, rootOverlay: true);
+      if (entry != null && overlay != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || _landscapeFullscreenOverlayEntry != entry) return;
+          final refreshedTarget = _landscapePlayerRectInOverlay(overlay);
+          if (refreshedTarget != null && !refreshedTarget.isEmpty) {
+            _landscapeFullscreenOverlayTarget = refreshedTarget;
+            entry.markNeedsBuild();
+          }
+        });
+      }
     }
     _landscapeFullscreenViewport = size;
+    _landscapeFullscreenPadding = padding;
     if (previousFullscreenViewport != size) {
       _logLandscapeFullscreen(
         'viewport-changed',
@@ -839,7 +876,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                         topInset: _playbackContentTopInset,
                       ),
                     if (_shouldShowSeasonPanel)
-                      _withPlaybackTopInset(seasonPanel),
+                      seasonPanel,
                   ],
                 ),
               ),
@@ -851,16 +888,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   }
 
   double get _playbackContentTopInset =>
-      PiliGlass.enabled ? PiliGlass.playbackBarHeight : 0;
-
-  Widget _withPlaybackTopInset(Widget child) {
-    final topInset = _playbackContentTopInset;
-    if (topInset == 0) return child;
-    return Padding(
-      padding: EdgeInsets.only(top: topInset),
-      child: child,
-    );
-  }
+      PiliGlass.enabled ? PiliGlass.playbackBarClearance : 0;
 
   Widget _buildOverlayToolBar(double scrollRatio) {
     final IconData icon;
@@ -1311,6 +1339,16 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           );
           return;
         }
+        if ((source.left - target.left).abs() < 1.0 &&
+            (source.top - target.top).abs() < 1.0 &&
+            (source.width - target.width).abs() < 1.0 &&
+            (source.height - target.height).abs() < 1.0) {
+          _finishLandscapeFullscreenOverlay(
+            entry,
+            reason: 'unchanged-rect',
+          );
+          return;
+        }
         _landscapeFullscreenOverlayTarget = target;
         _logLandscapeFullscreen(
           'overlay-animation-start',
@@ -1434,7 +1472,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       fit: videoFit.boxFit,
       flipX: plPlayerController.flipX.value,
       flipY: plPlayerController.flipY.value,
-      child: SimpleVideo(
+      child: PiliVideoTexture(
         controller: controller,
         fill: Colors.black,
         aspectRatio: videoFit.aspectRatio,
@@ -1473,11 +1511,19 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     if (source == null || transition == null) {
       return const SizedBox.shrink();
     }
+    final hasFiltered =
+        _landscapeFullscreenFilteredDescription != null &&
+        _landscapeFullscreenFilteredFit != null &&
+        _landscapeFullscreenFilteredInput != null;
+    final staticTextureChild = hasFiltered
+        ? null
+        : _buildLandscapeFullscreenFallbackTexture();
     return Positioned.fill(
       child: IgnorePointer(
         child: AnimatedBuilder(
           animation: transition,
-          builder: (context, _) {
+          child: staticTextureChild,
+          builder: (context, cachedTexture) {
             final target = _landscapeFullscreenOverlayTarget;
             final progress = target == null
                 ? 0.0
@@ -1506,7 +1552,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                 ),
                 Positioned.fromRect(
                   rect: rect,
-                  child: _buildLandscapeFullscreenTexture(rect.size),
+                  child:
+                      cachedTexture ??
+                      _buildLandscapeFullscreenTexture(rect.size),
                 ),
               ],
             );
@@ -1516,23 +1564,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     );
   }
 
-  Widget _buildLandscapeFullscreenTexture(Size viewportSize) {
-    final filteredDescription = _landscapeFullscreenFilteredDescription;
-    final filteredFit = _landscapeFullscreenFilteredFit;
-    final filteredInput = _landscapeFullscreenFilteredInput;
-    if (filteredDescription != null &&
-        filteredFit != null &&
-        filteredInput != null) {
-      return PiliFilteredVideoSurface(
-        description: filteredDescription,
-        viewportSize: viewportSize,
-        fit: filteredFit,
-        flipX: _landscapeFullscreenFilteredFlipX,
-        flipY: _landscapeFullscreenFilteredFlipY,
-        userTransform: _landscapeVideoTransformation?.value,
-        child: filteredInput,
-      );
-    }
+  Widget _buildLandscapeFullscreenFallbackTexture() {
     final transformation = _landscapeVideoTransformation;
     return Obx(() {
       final controller = videoDetailController.plPlayerController;
@@ -1549,7 +1581,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
             child: FittedBox(
               fit: videoFit.boxFit,
               alignment: Alignment.center,
-              child: SimpleVideo(
+              child: PiliVideoTexture(
                 controller: videoController,
                 fill: Colors.black,
                 aspectRatio: videoFit.aspectRatio,
@@ -1571,6 +1603,26 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         ),
       );
     });
+  }
+
+  Widget _buildLandscapeFullscreenTexture(Size viewportSize) {
+    final filteredDescription = _landscapeFullscreenFilteredDescription;
+    final filteredFit = _landscapeFullscreenFilteredFit;
+    final filteredInput = _landscapeFullscreenFilteredInput;
+    if (filteredDescription != null &&
+        filteredFit != null &&
+        filteredInput != null) {
+      return PiliFilteredVideoSurface(
+        description: filteredDescription,
+        viewportSize: viewportSize,
+        fit: filteredFit,
+        flipX: _landscapeFullscreenFilteredFlipX,
+        flipY: _landscapeFullscreenFilteredFlipY,
+        userTransform: _landscapeVideoTransformation?.value,
+        child: filteredInput,
+      );
+    }
+    return _buildLandscapeFullscreenFallbackTexture();
   }
 
   Widget _collapseLandscapePanel({
@@ -1675,7 +1727,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                   if (videoDetailController.showReply)
                     videoReplyPanel(topInset: _playbackContentTopInset),
                   if (_shouldShowSeasonPanel)
-                    _withPlaybackTopInset(seasonPanel),
+                    seasonPanel,
                 ],
               ),
             ),
@@ -1734,7 +1786,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                         if (videoDetailController.showReply)
                           videoReplyPanel(topInset: _playbackContentTopInset),
                         if (_shouldShowSeasonPanel)
-                          _withPlaybackTopInset(seasonPanel),
+                          seasonPanel,
                       ],
                     ),
                   ),
@@ -1842,7 +1894,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                   if (videoDetailController.showReply)
                     videoReplyPanel(topInset: _playbackContentTopInset),
                   if (_shouldShowSeasonPanel)
-                    _withPlaybackTopInset(seasonPanel),
+                    seasonPanel,
                 ],
               ),
             ),
@@ -1935,7 +1987,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                         ),
                       ),
                     if (shouldShowSeasonPanel)
-                      Expanded(child: _withPlaybackTopInset(seasonPanel)),
+                      Expanded(child: seasonPanel),
                   ],
                 ),
               ),
@@ -2133,8 +2185,96 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   bool isWindowMode = false;
   late EdgeInsets padding;
 
+  Widget _buildSeamlessEntryShell() {
+    final topBarHeight = removeAppBar(false) ? 0.0 : padding.top;
+    final usePortraitShell =
+        !videoDetailController.horizontalScreen ||
+        (maxWidth / maxHeight < kScreenRatio &&
+            maxWidth / Style.aspectRatio16x9 < 0.4 * maxHeight);
+    final body = usePortraitShell
+        ? ColoredBox(
+            color: colorScheme.surface,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: maxWidth,
+                  height: topBarHeight + videoDetailController.videoHeight,
+                  child: const ColoredBox(
+                    color: Colors.black,
+                    isAntiAlias: false,
+                  ),
+                ),
+                SizedBox(
+                  height: PiliGlass.playbackBarHeight,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: theme.dividerColor.withValues(alpha: 0.1),
+                        ),
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      child: Builder(
+                        builder: (context) {
+                          final showReply = videoDetailController.showReply;
+                          final highlightReply =
+                              showReply &&
+                              videoDetailController.tabCtr.index == 1;
+                          return Row(
+                            spacing: 28,
+                            children: [
+                              Text(
+                                '简介',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: highlightReply
+                                      ? colorScheme.onSurfaceVariant
+                                      : colorScheme.primary,
+                                  fontWeight: highlightReply
+                                      ? null
+                                      : FontWeight.w500,
+                                ),
+                              ),
+                              if (showReply)
+                                Text(
+                                  '评论',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: highlightReply
+                                        ? colorScheme.primary
+                                        : colorScheme.onSurfaceVariant,
+                                    fontWeight: highlightReply
+                                        ? FontWeight.w500
+                                        : null,
+                                  ),
+                                ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(child: ColoredBox(color: colorScheme.surface)),
+              ],
+            ),
+          )
+        : ColoredBox(color: colorScheme.surface);
+    return videoDetailController.plPlayerController.darkVideoPage
+        ? Theme(data: theme, child: body)
+        : body;
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (seamlessTransitionTag != null &&
+        !_seamlessDeferredContentReady &&
+        !videoDetailController.plPlayerController.isPipMode) {
+      return _buildSeamlessEntryShell();
+    }
     Widget child;
     if (videoDetailController.plPlayerController.isPipMode) {
       child = plPlayer(width: maxWidth, height: maxHeight, isPipMode: true);
@@ -2388,69 +2528,128 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   Widget videoPlayer({required double width, required double height}) {
     final isFullScreen = this.isFullScreen;
     final seamlessTag = seamlessTransitionTag;
-    final seamlessReturning = SeamlessVideoTransitionCoordinator.instance
-        .isReturning(seamlessTag);
-    if (seamlessTag != null && !_seamlessDeferredContentReady) {
-      return Stack(
-        children: [
-          const Positioned.fill(child: ColoredBox(color: Colors.black)),
-          Positioned.fill(
-            child: SeamlessVideoTransitionDestination(
-              tag: seamlessTag,
-              child: SeamlessVideoTransitionSnapshot(
-                tag: seamlessTag,
-                opacity: _seamlessSnapshotOpacity,
-              ),
-            ),
-          ),
-        ],
+    final coverToPlayerReturning =
+        seamlessTag != null &&
+            _seamlessTransitionMode == SeamlessTransitionMode.coverToPlayer
+        ? SeamlessVideoTransitionCoordinator.instance.isReturning(seamlessTag)
+        : null;
+    if (seamlessTag != null &&
+        _seamlessTransitionMode == SeamlessTransitionMode.coverToPlayer) {
+      SeamlessVideoTransitionCoordinator.instance.updatePlayerHeight(
+        seamlessTag,
+        height,
       );
     }
     final child = Stack(
       clipBehavior: Clip.none,
       children: [
-        const Positioned.fill(
+        const Positioned(
+          top: -1,
+          left: 0,
+          right: 0,
+          bottom: 0,
           child: ColoredBox(
             color: Colors.black,
             isAntiAlias: false,
           ),
         ),
 
-        if (seamlessTag == null)
-          plPlayer(width: width, height: height)
-        else if (_mountSeamlessPlayer)
-          if (seamlessReturning == null)
-            plPlayer(width: width, height: height)
-          else
+        if (seamlessTag == null || _mountSeamlessPlayer)
+          if (coverToPlayerReturning != null)
             Positioned.fill(
               child: ValueListenableBuilder<bool>(
-                valueListenable: seamlessReturning,
+                valueListenable: coverToPlayerReturning,
                 child: plPlayer(width: width, height: height),
-                builder: (context, isReturning, player) => Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (isReturning)
-                      SeamlessVideoTransitionSnapshot(tag: seamlessTag),
-                    Offstage(offstage: isReturning, child: player!),
-                  ],
+                builder: (context, isReturning, player) => Offstage(
+                  offstage: isReturning,
+                  child: player!,
                 ),
               ),
-            ),
+            )
+          else
+            plPlayer(width: width, height: height),
 
-        if (seamlessTag != null)
+        if (seamlessTag != null &&
+            _seamlessTransitionMode == SeamlessTransitionMode.coverToPlayer)
           Positioned.fill(
-            child: SeamlessVideoTransitionDestination(
-              tag: seamlessTag,
-              child: SeamlessVideoTransitionSnapshot(
-                tag: seamlessTag,
-                opacity: _seamlessSnapshotOpacity,
-              ),
+            child: IgnorePointer(
+              child: coverToPlayerReturning != null
+                  ? ValueListenableBuilder<bool>(
+                      valueListenable: coverToPlayerReturning,
+                      builder: (context, isReturning, _) {
+                        if (isReturning) {
+                          return const SizedBox.shrink();
+                        }
+                        return AnimatedBuilder(
+                          animation: _seamlessSnapshotOpacity,
+                          builder: (context, _) {
+                            if (_seamlessSnapshotOpacity.status ==
+                                AnimationStatus.dismissed) {
+                              return const SizedBox.shrink();
+                            }
+                            return Obx(() {
+                              if (!videoDetailController.autoPlay) {
+                                return const SizedBox.shrink();
+                              }
+                              final snapshot =
+                                  SeamlessVideoTransitionCoordinator.instance
+                                      .snapshotFor(seamlessTag);
+                              if (snapshot == null) {
+                                return const SizedBox.shrink();
+                              }
+                              return RawImage(
+                                image: snapshot,
+                                fit:
+                                    height > width &&
+                                        snapshot.width > snapshot.height
+                                    ? BoxFit.contain
+                                    : BoxFit.cover,
+                                filterQuality: FilterQuality.low,
+                                opacity: _seamlessSnapshotOpacity,
+                              );
+                            });
+                          },
+                        );
+                      },
+                    )
+                  : AnimatedBuilder(
+                      animation: _seamlessSnapshotOpacity,
+                      builder: (context, _) {
+                        if (_seamlessSnapshotOpacity.status ==
+                            AnimationStatus.dismissed) {
+                          return const SizedBox.shrink();
+                        }
+                        return Obx(() {
+                          if (!videoDetailController.autoPlay) {
+                            return const SizedBox.shrink();
+                          }
+                          final snapshot = SeamlessVideoTransitionCoordinator
+                              .instance
+                              .snapshotFor(seamlessTag);
+                          if (snapshot == null) {
+                            return const SizedBox.shrink();
+                          }
+                          return RawImage(
+                            image: snapshot,
+                            fit:
+                                height > width &&
+                                    snapshot.width > snapshot.height
+                                ? BoxFit.contain
+                                : BoxFit.cover,
+                            filterQuality: FilterQuality.low,
+                            opacity: _seamlessSnapshotOpacity,
+                          );
+                        });
+                      },
+                    ),
             ),
           ),
 
+        if (seamlessTag == null || _seamlessDeferredContentReady) ...[
+
         Obx(() {
           if (!videoDetailController.autoPlay) {
-            return Positioned.fill(
+            final manualCover = Positioned.fill(
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
@@ -2465,9 +2664,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                         width: width,
                         height: height,
                         cacheWidth: true,
-                        getPlaceHolder: () => Center(
-                          child: Image.asset(Assets.loading),
-                        ),
+                        getPlaceHolder: () =>
+                            const ColoredBox(color: Colors.black),
                       ),
                     ),
                   ),
@@ -2481,6 +2679,15 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                 ],
               ),
             );
+            if (coverToPlayerReturning != null) {
+              return ValueListenableBuilder<bool>(
+                valueListenable: coverToPlayerReturning,
+                child: manualCover,
+                builder: (context, isReturning, cover) =>
+                    isReturning ? const SizedBox.shrink() : cover!,
+              );
+            }
+            return manualCover;
           }
           return const SizedBox.shrink();
         }),
@@ -2600,6 +2807,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
             return const SizedBox.shrink();
           },
         ),
+        ],
       ],
     );
     return _landscapeFullscreenPlayerHost(child);
@@ -2764,17 +2972,20 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   }
 
   Widget get pgcSeasonPanel {
+    final topInset = _playbackContentTopInset;
+    final hasSeasons = pgcIntroController.pgcItem.hasSeasons;
     Widget child = EpisodePanel(
       type: .pgc,
       isSidePanel: true,
       enableSlide: false,
       introController: introController,
+      topInset: hasSeasons ? 0 : topInset,
     );
-    if (pgcIntroController.pgcItem.hasSeasons) {
+    if (hasSeasons) {
       child = Column(
         children: [
           Padding(
-            padding: const .only(left: 12, top: 8, right: 12),
+            padding: EdgeInsets.only(left: 12, top: 8 + topInset, right: 12),
             child: Builder(
               builder: (context) {
                 return pgc.SeasonPanel(
@@ -2799,9 +3010,13 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   Widget get ugcSeasonPanel {
     final videoDetail = ugcIntroController.videoDetail.rawValue;
+    final topInset = _playbackContentTopInset;
+    final hasHeaderAboveList =
+        videoDetail.ugcSeason != null || !videoDetail.hasParts;
     return KeepAliveWrapper(
       child: Column(
         children: [
+          if (hasHeaderAboveList && topInset > 0) SizedBox(height: topInset),
           if (videoDetail.hasParts)
             if (videoDetail.ugcSeason != null)
               Padding(
@@ -2820,6 +3035,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                   enableSlide: false,
                   onReverse: () => onReversePlay(isSeason: false),
                   introController: introController,
+                  topInset: topInset,
                 ),
               ),
           if (videoDetail.ugcSeason != null) ...[

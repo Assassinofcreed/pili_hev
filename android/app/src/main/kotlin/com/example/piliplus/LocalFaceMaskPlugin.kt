@@ -2,42 +2,39 @@ package com.example.piliplus
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.os.SystemClock
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
+import com.alexmercerind.media_kit_video.VideoOutput
 import com.google.mlkit.common.internal.CommonComponentRegistrar
 import com.google.mlkit.common.sdkinternal.MlKitContext
-import com.google.mlkit.vision.common.internal.VisionCommonRegistrar
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.common.internal.VisionCommonRegistrar
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetector
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.google.mlkit.vision.face.internal.FaceRegistrar
-import com.google.mlkit.vision.segmentation.Segmentation
-import com.google.mlkit.vision.segmentation.Segmenter
-import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
-import com.google.mlkit.vision.segmentation.internal.SegmentationRegistrar
-import com.alexmercerind.media_kit_video.VideoOutput
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.io.File
+import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** Consumes only downscaled video pixels, never camera input or files. */
 class LocalFaceMaskPlugin(
-    private val frameCapture: ((Long, VideoOutput.FrameCallback) -> Unit)? = null
+    private val frameCapture: ((Long, Int, VideoOutput.FrameCallback) -> Unit)? = null
 ) : FlutterPlugin, MethodChannel.MethodCallHandler {
     private var channel: MethodChannel? = null
     private var detector: FaceDetector? = null
-    private var segmenter: Segmenter? = null
+    private var rvmSegmenter: RvmPersonSegmenter? = null
+    private val motionDetector = FrameMotionDetector()
     private var mode = "person"
-    @Volatile private var resetPending = false
+    @Volatile private var streamResetPending = false
+    @Volatile private var closePending = false
     @Volatile private var detached = false
     private var lastSurfaceGeneration = -1L
     private val main = Handler(Looper.getMainLooper())
@@ -52,6 +49,11 @@ class LocalFaceMaskPlugin(
     private val diagnosticState = JSONObject()
     private val diagnosticEvents = ArrayDeque<JSONObject>()
 
+    // Reusable executor-confined scratch buffers (never shared with main thread).
+    private var pixelBuf = IntArray(0)
+    private var scratchA = FloatArray(0)
+    private var scratchB = FloatArray(0)
+
     private fun errorDetails(error: Throwable): String =
         (error.javaClass.simpleName + ": " + error.message.orEmpty() + " @ " +
             error.stackTrace.take(4).joinToString(" <- "))
@@ -64,7 +66,8 @@ class LocalFaceMaskPlugin(
         for ((key, value) in fields) {
             if (key in setOf("cid", "width", "height", "faces", "elapsedMs", "captureMs", "error",
                     "mode", "fps", "inferenceMs", "encodeMs", "displayMs", "maskWidth", "maskHeight",
-                    "uiP95Ms", "rasterP95Ms", "slowRatio", "frameCount", "surfaceGeneration")) {
+                    "uiP95Ms", "rasterP95Ms", "slowRatio", "frameCount", "surfaceGeneration",
+                    "sceneCut", "motionLevel", "maxDimension")) {
                 event.put(key, if (value is String) value.take(400) else value)
             }
         }
@@ -108,11 +111,22 @@ class LocalFaceMaskPlugin(
                     call.argument<Map<String, Any?>>("fields") ?: emptyMap())
                 result.success(null)
             }
-            "release", "reset" -> {
-                record(if (call.method == "release") "released" else "stream-reset")
+            "reset" -> {
+                record("stream-reset")
                 generation++
-                resetPending = true
-                if (!busy) closeModels()
+                streamResetPending = true
+                if (!busy && !executor.isShutdown) {
+                    executor.execute { resetStreamState() }
+                }
+                result.success(null)
+            }
+            "release" -> {
+                record("released")
+                generation++
+                closePending = true
+                if (!busy && !executor.isShutdown) {
+                    executor.execute { closeModels() }
+                }
                 result.success(null)
             }
             "infer" -> infer(call, result)
@@ -137,39 +151,45 @@ class LocalFaceMaskPlugin(
     private fun getDetector(): FaceDetector {
         detector?.let { return it }
         record("model-create")
-        // Coupled to the pinned bundled ML Kit dependency. Avoid manifest-based
-        // lazy discovery: the target device returned no face factory from it.
-        // The automatic provider is removed so this is the first initialization.
         initializeModels()
         return FaceDetection.getClient(
             FaceDetectorOptions.Builder()
                 .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
-                .setMinFaceSize(0.08f)
+                .setMinFaceSize(0.06f)
+                .enableTracking()
                 .build()
         ).also { detector = it }
     }
 
     private fun initializeModels() {
         MlKitContext.initializeIfNeeded(checkNotNull(applicationContext), listOf(
-            CommonComponentRegistrar(), VisionCommonRegistrar(), FaceRegistrar(), SegmentationRegistrar()
+            CommonComponentRegistrar(), VisionCommonRegistrar(), FaceRegistrar()
         ))
     }
 
-    private fun getSegmenter(): Segmenter {
-        segmenter?.let { return it }
-        initializeModels()
-        return Segmentation.getClient(SelfieSegmenterOptions.Builder()
-            .setDetectorMode(SelfieSegmenterOptions.STREAM_MODE)
-            .enableRawSizeMask().build()).also { segmenter = it }
+    /** Executor-confined: creates ONNX Runtime session off the Android main thread. */
+    private fun getRvmSegmenter(): RvmPersonSegmenter {
+        rvmSegmenter?.let { return it }
+        record("model-create", mapOf("mode" to "person"))
+        return RvmPersonSegmenter(checkNotNull(applicationContext)).also { rvmSegmenter = it }
     }
 
-    /** Called only when idle or after the asynchronous task has completed. */
+    /** Executor-confined: keeps the ONNX session warm across seeks and pauses. */
+    private fun resetStreamState() {
+        rvmSegmenter?.resetRecurrentState()
+        motionDetector.reset()
+        streamResetPending = false
+    }
+
+    /** Executor-confined: called only when idle or after the asynchronous task has completed. */
     private fun closeModels() {
         detector?.close()
-        segmenter?.close()
+        rvmSegmenter?.close()
         detector = null
-        segmenter = null
-        resetPending = false
+        rvmSegmenter = null
+        motionDetector.reset()
+        streamResetPending = false
+        closePending = false
         lastSurfaceGeneration = -1L
         reportedReady = false
         reportedFace = false
@@ -187,57 +207,92 @@ class LocalFaceMaskPlugin(
             result.error("busy", "A local mask task is already running", null)
             return
         }
-        try {
-            if (resetPending || mode != requestedMode) closeModels()
-            mode = requestedMode!!
-            if (mode == "person") getSegmenter() else getDetector()
-        } catch (error: Exception) {
-            record("native-unavailable", mapOf("error" to errorDetails(error), "mode" to mode))
-            result.error("model_unavailable", errorDetails(error), null)
-            return
+        val requestedMaxDim = call.argument<Number>("maxDimension")?.toInt()
+        val captureMaxDim = if (requestedMode == "person") {
+            (requestedMaxDim ?: 320).coerceIn(192, 384)
+        } else {
+            (requestedMaxDim ?: 640).coerceIn(320, 640)
         }
         val capture = frameCapture
         if (capture == null) {
             result.error("capture_unavailable", "Native frame capture is not attached", null)
             return
         }
+        val previousMode = mode
+        mode = requestedMode!!
         busy = true
         val requestGeneration = generation
         val started = SystemClock.elapsedRealtime()
         try {
-            capture(handle, object : VideoOutput.FrameCallback {
+            capture(handle, captureMaxDim, object : VideoOutput.FrameCallback {
                 override fun success(bitmap: Bitmap, width: Int, height: Int, surfaceGeneration: Long) {
                     val captureMs = SystemClock.elapsedRealtime() - started
-                    // Ownership remains here until ML Kit's completion callback, even after reset/timeout.
                     executor.execute {
                         if (requestGeneration != generation) {
                             finishNative(bitmap, requestGeneration, result, mapOf("requestId" to requestId, "stale" to true))
                             return@execute
                         }
                         try {
-                            if (lastSurfaceGeneration != -1L && lastSurfaceGeneration != surfaceGeneration) {
+                            if (closePending) {
                                 closeModels()
+                            } else if (previousMode != requestedMode) {
+                                if (requestedMode == "face") {
+                                    rvmSegmenter?.close()
+                                    rvmSegmenter = null
+                                }
+                                resetStreamState()
+                            }
+                            if (streamResetPending || (lastSurfaceGeneration != -1L && lastSurfaceGeneration != surfaceGeneration)) {
+                                resetStreamState()
                             }
                             lastSurfaceGeneration = surfaceGeneration
                             val inferenceStarted = SystemClock.elapsedRealtime()
-                            val input = InputImage.fromBitmap(bitmap, 0)
-                            if (mode == "person") {
-                                getSegmenter().process(input).addOnCompleteListener(executor) { task ->
-                                    try {
-                                        if (!task.isSuccessful) throw (task.exception ?: IllegalStateException("Segmentation failed"))
-                                        val mask = task.result
-                                        val inferenceMs = SystemClock.elapsedRealtime() - inferenceStarted
-                                        val encodeStarted = SystemClock.elapsedRealtime()
-                                        val rgba = PersonMaskAlpha.encode(mask.buffer.order(ByteOrder.nativeOrder()).asFloatBuffer(), mask.width, mask.height)
-                                        finishNative(bitmap, requestGeneration, result, mapOf(
-                                            "requestId" to requestId, "mode" to "person", "width" to width, "height" to height,
-                                            "maskWidth" to mask.width, "maskHeight" to mask.height, "rgba" to rgba,
-                                            "surfaceGeneration" to surfaceGeneration, "captureMs" to captureMs,
-                                            "inferenceMs" to inferenceMs, "encodeMs" to SystemClock.elapsedRealtime() - encodeStarted))
-                                    } catch (error: Exception) { failNative(bitmap, requestGeneration, result, error) }
-                                }
+                            if (requestedMode == "person") {
+                                val count = width * height
+                                if (pixelBuf.size < count) pixelBuf = IntArray(count)
+                                if (scratchA.size < count) scratchA = FloatArray(count)
+                                if (scratchB.size < count) scratchB = FloatArray(count)
+                                bitmap.getPixels(pixelBuf, 0, width, 0, 0, width, height)
+
+                                val motion = motionDetector.analyze(pixelBuf, width, height)
+                                val pha = getRvmSegmenter().segment(
+                                    pixels = pixelBuf,
+                                    width = width,
+                                    height = height,
+                                    resetState = motion.sceneCut,
+                                )
+                                val inferenceMs = SystemClock.elapsedRealtime() - inferenceStarted
+                                val encodeStarted = SystemClock.elapsedRealtime()
+                                val encoded = PersonMaskAlpha.encodeMatte(
+                                    alpha = pha,
+                                    width = width,
+                                    height = height,
+                                    motionLevel = motion.motionLevel,
+                                    scratchA = scratchA,
+                                    scratchB = scratchB,
+                                    outRgba = null,
+                                )
+                                val encodeMs = SystemClock.elapsedRealtime() - encodeStarted
+                                finishNative(bitmap, requestGeneration, result, mapOf(
+                                    "requestId" to requestId,
+                                    "mode" to "person",
+                                    "width" to width,
+                                    "height" to height,
+                                    "maskWidth" to width,
+                                    "maskHeight" to height,
+                                    "empty" to !encoded.hasForeground,
+                                    "rgba" to encoded.rgba,
+                                    "sceneCut" to motion.sceneCut,
+                                    "motionLevel" to motion.motionLevel.toDouble(),
+                                    "surfaceGeneration" to surfaceGeneration,
+                                    "captureMs" to captureMs,
+                                    "inferenceMs" to inferenceMs,
+                                    "encodeMs" to encodeMs,
+                                ))
                             } else {
-                                getDetector().process(input).addOnCompleteListener(executor) { task ->
+                                val currentDetector = getDetector()
+                                val input = InputImage.fromBitmap(bitmap, 0)
+                                currentDetector.process(input).addOnCompleteListener(executor) { task ->
                                     try {
                                         if (!task.isSuccessful) throw (task.exception ?: IllegalStateException("Face detection failed"))
                                         val boxes = task.result.take(16).map { face ->
@@ -259,7 +314,11 @@ class LocalFaceMaskPlugin(
                 override fun error(message: String) {
                     main.post {
                         busy = false
-                        if (resetPending) closeModels()
+                        if (closePending && !executor.isShutdown) {
+                            executor.execute { closeModels() }
+                        } else if (streamResetPending && !executor.isShutdown) {
+                            executor.execute { resetStreamState() }
+                        }
                         if (detached) executor.shutdown()
                         result.error("capture_unavailable", message, null)
                     }
@@ -273,9 +332,13 @@ class LocalFaceMaskPlugin(
 
     private fun finishNative(bitmap: Bitmap, requestGeneration: Int, result: MethodChannel.Result, data: Map<String, Any>) {
         bitmap.recycle()
+        if (closePending) {
+            closeModels()
+        } else if (streamResetPending || requestGeneration != generation) {
+            resetStreamState()
+        }
         main.post {
             busy = false
-            if (resetPending || requestGeneration != generation) closeModels()
             if (detached) executor.shutdown()
             if (requestGeneration == generation) result.success(data)
             else result.success(mapOf("stale" to true))
@@ -284,9 +347,13 @@ class LocalFaceMaskPlugin(
 
     private fun failNative(bitmap: Bitmap, requestGeneration: Int, result: MethodChannel.Result, error: Exception) {
         bitmap.recycle()
+        if (closePending) {
+            closeModels()
+        } else if (streamResetPending || requestGeneration != generation) {
+            resetStreamState()
+        }
         main.post {
             busy = false
-            if (resetPending || requestGeneration != generation) closeModels()
             if (detached) executor.shutdown()
             if (requestGeneration == generation) record("native-failed", mapOf("mode" to mode, "error" to errorDetails(error)))
             result.error("infer_failed", errorDetails(error), null)
@@ -348,7 +415,9 @@ class LocalFaceMaskPlugin(
                     .addOnCompleteListener {
                         imageBitmap.recycle()
                         busy = false
-                        if (resetPending) closeModels()
+                        if (closePending && !executor.isShutdown) {
+                            executor.execute { closeModels() }
+                        }
                         if (detached) executor.shutdown()
                     }
             } catch (error: Exception) {
@@ -371,11 +440,11 @@ class LocalFaceMaskPlugin(
         channel?.setMethodCallHandler(null)
         channel = null
         generation++
-        resetPending = true
-        if (!busy) closeModels()
-        // ML Kit still owns its input until completion; its executor must remain
-        // available for that callback. An idle executor is shut down immediately.
-        if (!busy) executor.shutdown()
+        closePending = true
+        if (!busy && !executor.isShutdown) {
+            executor.execute { closeModels() }
+            executor.shutdown()
+        }
         record("plugin-detached")
         diagnosticExecutor.shutdown()
     }

@@ -2,6 +2,7 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/seamless_video_transition.dart';
 import 'package:PiliPlus/common/widgets/sponsor_block_label.dart';
 import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/models/common/badge_type.dart';
@@ -77,8 +78,11 @@ class VideoCardVMemberHome extends StatelessWidget {
       aid: videoItem.param,
       bvid: videoItem.bvid,
     );
-    return Card(
-      child: InkWell(
+    return SeamlessVideoCardSource(
+      cover: videoItem.cover,
+      borderRadius: const BorderRadius.all(Radius.circular(12)),
+      child: Card(
+        child: InkWell(
         onTap: onPushDetail,
         onLongPress: onLongPress,
         onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
@@ -147,6 +151,7 @@ class VideoCardVMemberHome extends StatelessWidget {
             content(context),
           ],
         ),
+      ),
       ),
     );
   }

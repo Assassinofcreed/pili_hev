@@ -2,6 +2,7 @@ import 'package:PiliPlus/common/skeleton/whisper_item.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/grpc/bilibili/app/im/v1.pb.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -28,8 +29,13 @@ class _WhisperPageState extends State<WhisperPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final padding = MediaQuery.viewPaddingOf(context);
+    final useLiquidGlass = PiliGlass.enabled;
+    final topClearance = useLiquidGlass
+        ? PiliGlass.appBarClearance(context)
+        : 0.0;
     return SimpleScaffold(
-      appBar: AppBar(
+      extendBodyBehindAppBar: useLiquidGlass,
+      appBar: PiliGlassAppBar(
         title: const Text('消息'),
         actions: [
           IconButton(
@@ -93,17 +99,25 @@ class _WhisperPageState extends State<WhisperPage> {
           const SizedBox(width: 5),
         ],
       ),
-      body: refreshIndicator(
+      body: MainChromeInsets(
+        insets: MainChromeInsets.merge(
+          MainChromeInsets.of(context),
+          EdgeInsets.only(top: topClearance),
+        ),
+        child: refreshIndicator(
         onRefresh: _controller.onRefresh,
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
+            if (topClearance > 0)
+              SliverToBoxAdapter(child: SizedBox(height: topClearance)),
             _buildTopItems(theme, padding),
             SliverPadding(
               padding: EdgeInsets.only(bottom: padding.bottom + 100),
               sliver: Obx(() => _buildBody(_controller.loadingState.value)),
             ),
           ],
+        ),
         ),
       ),
     );

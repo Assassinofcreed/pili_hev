@@ -30,7 +30,7 @@ class SponsorBlockPage extends StatefulWidget {
 }
 
 class _SponsorBlockPageState extends State<SponsorBlockPage> {
-  final _url = 'https://github.com/hanydd/BilibiliSponsorBlock';
+  final _url = 'https://github.com/BilibiliSponsorBlock/plugin';
   final _textController = TextEditingController();
   double _blockLimit = Pref.blockLimit;
   final _blockSettings = Pref.blockSettings;
@@ -379,8 +379,11 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                 TextButton(
                   onPressed: () {
                     Get.back();
-                    _blockServer = _textController.text;
-                    setting.put(SettingBoxKey.blockServer, _blockServer);
+                    setting.put(
+                      SettingBoxKey.blockServer,
+                      _textController.text,
+                    );
+                    _blockServer = Pref.blockServer;
                     AccountManager.blockServer = _blockServer;
                     _checkServerStatus();
                     _getUserInfo();

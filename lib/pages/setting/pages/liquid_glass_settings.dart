@@ -1,5 +1,7 @@
 import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:PiliPlus/common/widgets/scroll_behavior.dart'
+    show NoOverscrollIndicator;
 import 'package:PiliPlus/models/common/liquid_glass_settings.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -81,13 +83,15 @@ class _LiquidGlassSettingsPageState extends State<LiquidGlassSettingsPage> {
           MainChromeInsets.of(context),
           EdgeInsets.only(top: topClearance),
         ),
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            12,
-            topClearance + 8,
-            12,
-            viewPadding.bottom + 28,
-          ),
+        child: ScrollConfiguration(
+          behavior: const NoOverscrollIndicator(),
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              12,
+              topClearance + 8,
+              12,
+              viewPadding.bottom + 28,
+            ),
           children: [
             _buildPreview(context),
             const SizedBox(height: 16),
@@ -214,7 +218,7 @@ class _LiquidGlassSettingsPageState extends State<LiquidGlassSettingsPage> {
               children: [
                 _SwitchSetting(
                   title: '边缘色散',
-                  description: '在底栏选中胶囊运动时分离彩色光谱',
+                  description: '为玻璃边缘与运动选中胶囊加入光谱色散',
                   value: _settings.chromaticAberration,
                   onChanged: (value) => _updateAndPersist(
                     _settings.copyWith(chromaticAberration: value),
@@ -252,6 +256,7 @@ class _LiquidGlassSettingsPageState extends State<LiquidGlassSettingsPage> {
               ],
             ),
           ],
+          ),
         ),
       ),
     );
@@ -262,7 +267,7 @@ class _LiquidGlassSettingsPageState extends State<LiquidGlassSettingsPage> {
     return ClipRRect(
       borderRadius: BorderRadius.circular(24),
       child: SizedBox(
-        height: 142,
+        height: 148,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -278,23 +283,50 @@ class _LiquidGlassSettingsPageState extends State<LiquidGlassSettingsPage> {
                   ],
                 ),
               ),
-              child: const Padding(
-                padding: EdgeInsets.all(14),
-                child: Text(
-                  'LIQUID  GLASS\nPiliPlus',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 23,
-                    letterSpacing: 2,
+              child: Stack(
+                children: [
+                  Positioned(
+                    right: -18,
+                    top: -18,
+                    child: Container(
+                      width: 112,
+                      height: 112,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: colors.onPrimary.withValues(alpha: 0.22),
+                      ),
+                    ),
                   ),
-                ),
+                  Positioned(
+                    left: 36,
+                    bottom: -26,
+                    child: Container(
+                      width: 120,
+                      height: 84,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(28),
+                        color: colors.primaryContainer.withValues(alpha: 0.55),
+                      ),
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.all(14),
+                    child: Text(
+                      'LIQUID  GLASS\nPiliPlus  2.2',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 23,
+                        letterSpacing: 2,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             Center(
-              child: PiliGlassSurface(
+              child: PiliGlassNavigationSurface(
                 forceEnabled: true,
-                role: PiliGlassMaterialRole.navigation,
                 materialSettings: _settings,
                 radius: 32,
                 child: const SizedBox(

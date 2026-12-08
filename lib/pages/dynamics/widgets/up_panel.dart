@@ -17,10 +17,14 @@ class UpPanel extends StatefulWidget {
     super.key,
     required this.upData,
     required this.dynamicsController,
+    this.topInset = 0,
+    this.bottomInset = 0,
   });
 
   final FollowUpModel upData;
   final DynamicsController dynamicsController;
+  final double topInset;
+  final double bottomInset;
 
   @override
   State<UpPanel> createState() => _UpPanelState();
@@ -43,6 +47,8 @@ class _UpPanelState extends State<UpPanel> {
       physics: const AlwaysScrollableScrollPhysics(),
       controller: controller.scrollController,
       slivers: [
+        if (!isTop && widget.topInset > 0)
+          SliverToBoxAdapter(child: SizedBox(height: widget.topInset)),
         SliverToBoxAdapter(
           child: InkWell(
             onTap: () => setState(() {
@@ -123,7 +129,10 @@ class _UpPanelState extends State<UpPanel> {
               return upItemBuild(theme, upList[index]);
             },
           ),
-        if (!isTop) const SliverToBoxAdapter(child: SizedBox(height: 200)),
+        if (!isTop)
+          SliverToBoxAdapter(
+            child: SizedBox(height: 200 + widget.bottomInset),
+          ),
       ],
     );
   }

@@ -390,6 +390,16 @@ class _FavDetailPageState extends State<FavDetailPage>
                     children: [
                       Hero(
                         tag: controller.heroTag,
+                        flightShuttleBuilder:
+                            (
+                              flightContext,
+                              animation,
+                              flightDirection,
+                              fromHeroContext,
+                              toHeroContext,
+                            ) => flightDirection == HeroFlightDirection.push
+                            ? fromHeroContext.widget
+                            : toHeroContext.widget,
                         child: NetworkImgLayer(
                           width: 176,
                           height: 110,

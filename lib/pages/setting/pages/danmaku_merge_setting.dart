@@ -1,6 +1,7 @@
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:material_ui/material_ui.dart';
 
 class DanmakuMergeSettingPage extends StatefulWidget {
@@ -69,8 +70,13 @@ class _DanmakuMergeSettingPageState extends State<DanmakuMergeSettingPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final useLiquidGlass = PiliGlass.enabled;
+    final topClearance = useLiquidGlass
+        ? PiliGlass.appBarClearance(context)
+        : 0.0;
     return Scaffold(
-      appBar: AppBar(
+      extendBodyBehindAppBar: useLiquidGlass,
+      appBar: PiliGlassAppBar(
         title: const Text('弹幕合并'),
         actions: [
           TextButton(
@@ -80,7 +86,7 @@ class _DanmakuMergeSettingPageState extends State<DanmakuMergeSettingPage> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 24),
+        padding: EdgeInsets.only(top: topClearance, bottom: 24),
         children: [
           SwitchListTile(
             title: const Text('启用合并弹幕'),

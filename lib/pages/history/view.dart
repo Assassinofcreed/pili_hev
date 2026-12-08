@@ -139,7 +139,10 @@ class _HistoryPageState extends State<HistoryPage>
                 tabs,
                 compact: liquidSidebar,
               );
-        final pauseTip = _buildPauseTip(liquid: useLiquidGlass);
+        final pauseTip = _buildPauseTip(
+          liquid: useLiquidGlass,
+          sidebar: liquidSidebar,
+        );
         final liquidBottomHeight = liquidSidebar
             ? 0.0
             : (tabBar == null ? 0.0 : kTextTabBarHeight) +
@@ -437,59 +440,72 @@ class _HistoryPageState extends State<HistoryPage>
     };
   }
 
-  PreferredSizeWidget? _buildPauseTip({bool liquid = false}) {
+  PreferredSizeWidget? _buildPauseTip({
+    bool liquid = false,
+    bool sidebar = false,
+  }) {
     if (_historyController.baseCtr.pauseStatus.value) {
       final theme = Theme.of(context).colorScheme;
-      return PreferredSize(
-        preferredSize: const Size.fromHeight(38),
-        child: Container(
-          height: 38,
-          color: theme.secondaryContainer.withValues(
-            alpha: liquid ? 0.26 : 0.8,
-          ),
-          padding: const EdgeInsets.only(left: 16, right: 6),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text.rich(
-                  strutStyle: const StrutStyle(height: 1, leading: 0),
-                  style: TextStyle(
-                    height: 1,
-                    color: theme.onSecondaryContainer,
-                  ),
-                  TextSpan(
-                    children: [
-                      WidgetSpan(
-                        alignment: PlaceholderAlignment.middle,
-                        child: Icon(
-                          Icons.info_outline,
-                          size: 18,
-                          color: theme.onSecondaryContainer,
-                        ),
-                      ),
-                      const TextSpan(text: ' 历史记录功能已关闭'),
-                    ],
-                  ),
-                ),
-              ),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _historyController.baseCtr.onPauseHistory(context),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 6,
-                    horizontal: 10,
-                  ),
-                  child: Text(
-                    '点击开启',
-                    strutStyle: const StrutStyle(height: 1, leading: 0),
-                    style: TextStyle(height: 1, color: theme.primary),
-                  ),
-                ),
-              ),
-            ],
-          ),
+      Widget bar = Container(
+        height: 38,
+        color: theme.secondaryContainer.withValues(
+          alpha: liquid ? 0.26 : 0.8,
         ),
+        padding: const EdgeInsets.only(left: 16, right: 6),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text.rich(
+                strutStyle: const StrutStyle(height: 1, leading: 0),
+                style: TextStyle(
+                  height: 1,
+                  color: theme.onSecondaryContainer,
+                ),
+                TextSpan(
+                  children: [
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: Icon(
+                        Icons.info_outline,
+                        size: 18,
+                        color: theme.onSecondaryContainer,
+                      ),
+                    ),
+                    const TextSpan(text: ' 历史记录功能已关闭'),
+                  ],
+                ),
+              ),
+            ),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _historyController.baseCtr.onPauseHistory(context),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 6,
+                  horizontal: 10,
+                ),
+                child: Text(
+                  '点击开启',
+                  strutStyle: const StrutStyle(height: 1, leading: 0),
+                  style: TextStyle(height: 1, color: theme.primary),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (liquid && sidebar) {
+        bar = Padding(
+          padding: const EdgeInsets.fromLTRB(10, 0, 10, 4),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: bar,
+          ),
+        );
+      }
+      return PreferredSize(
+        preferredSize: Size.fromHeight(liquid && sidebar ? 42 : 38),
+        child: bar,
       );
     }
 

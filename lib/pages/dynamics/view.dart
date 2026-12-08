@@ -33,9 +33,13 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
   Widget upPanelPart(
     ColorScheme colorScheme, {
     required double liquidTopClearance,
+    required double liquidBottomClearance,
   }) {
     final isTop = upPanelPosition == .top;
     final needBg = upPanelPosition.index > 2;
+    final useVerticalScrollInsets =
+        PiliGlass.enabled &&
+        (upPanelPosition == .leftFixed || upPanelPosition == .rightFixed);
     final panel = Material(
       type: needBg ? .canvas : .transparency,
       color: needBg ? colorScheme.surface : null,
@@ -51,28 +55,30 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
             return false;
           },
           child: Obx(
-            () => _buildUpPanel(_dynamicsController.loadingState.value),
+            () => _buildUpPanel(
+              _dynamicsController.loadingState.value,
+              topInset: useVerticalScrollInsets ? liquidTopClearance : 0,
+              bottomInset: useVerticalScrollInsets ? liquidBottomClearance : 0,
+            ),
           ),
         ),
       ),
     );
-    if (!PiliGlass.enabled) return panel;
-
-    return switch (upPanelPosition) {
-      .top || .leftFixed || .rightFixed => Padding(
-        padding: EdgeInsets.only(top: liquidTopClearance),
-        child: panel,
-      ),
-      .leftDrawer || .rightDrawer => panel,
-    };
+    return panel;
   }
 
-  Widget _buildUpPanel(LoadingState<FollowUpModel> upState) {
+  Widget _buildUpPanel(
+    LoadingState<FollowUpModel> upState, {
+    double topInset = 0,
+    double bottomInset = 0,
+  }) {
     return switch (upState) {
       Loading() => const SizedBox.shrink(),
       Success(:final response) => UpPanel(
         upData: response,
         dynamicsController: _dynamicsController,
+        topInset: topInset,
+        bottomInset: bottomInset,
       ),
       Error() => Center(
         child: IconButton(
@@ -127,23 +133,44 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
           .toList(),
     );
 
+    final parentInsets = MainChromeInsets.of(context);
     switch (upPanelPosition) {
       case .top:
-        child = Column(
-          children: [
-            upPanelPart(
-              colorScheme,
-              liquidTopClearance: liquidHeaderClearance,
-            ),
-            Expanded(child: child),
-          ],
+        final upBar = upPanelPart(
+          colorScheme,
+          liquidTopClearance: liquidHeaderClearance,
+          liquidBottomClearance: parentInsets.bottom,
         );
+        child = useLiquidGlass
+            ? Stack(
+                fit: StackFit.expand,
+                children: [
+                  child,
+                  Positioned(
+                    top: liquidHeaderClearance,
+                    left: 10,
+                    right: 10,
+                    child: PiliGlassSurface(
+                      radius: 22,
+                      role: PiliGlassMaterialRole.panel,
+                      child: upBar,
+                    ),
+                  ),
+                ],
+              )
+            : Column(
+                children: [
+                  upBar,
+                  Expanded(child: child),
+                ],
+              );
       case .leftFixed:
         child = Row(
           children: [
             upPanelPart(
               colorScheme,
               liquidTopClearance: liquidHeaderClearance,
+              liquidBottomClearance: parentInsets.bottom,
             ),
             Expanded(child: child),
           ],
@@ -155,6 +182,7 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
             upPanelPart(
               colorScheme,
               liquidTopClearance: liquidHeaderClearance,
+              liquidBottomClearance: parentInsets.bottom,
             ),
           ],
         );
@@ -162,12 +190,14 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
         drawer = upPanelPart(
           colorScheme,
           liquidTopClearance: liquidHeaderClearance,
+          liquidBottomClearance: parentInsets.bottom,
         );
         leading = const DrawerButton();
       case .rightDrawer:
         endDrawer = upPanelPart(
           colorScheme,
           liquidTopClearance: liquidHeaderClearance,
+          liquidBottomClearance: parentInsets.bottom,
         );
         actions = const EndDrawerButton();
     }
@@ -229,10 +259,11 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
               ),
             ),
           );
-    final parentInsets = MainChromeInsets.of(context);
     final liquidBodyInsets = EdgeInsets.fromLTRB(
       parentInsets.left,
-      upPanelPosition == .top ? 0 : liquidHeaderClearance,
+      upPanelPosition == .top
+          ? liquidHeaderClearance + 76 + 6
+          : liquidHeaderClearance,
       parentInsets.right,
       parentInsets.bottom,
     );

@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/pages/fav/pgc/child_view.dart';
 import 'package:PiliPlus/pages/fav/pgc/controller.dart';
 import 'package:PiliPlus/pages/fav/main_tab_controller.dart';
@@ -58,13 +59,17 @@ class _FavPgcPageState extends State<FavPgcPage>
   Widget build(BuildContext context) {
     super.build(context);
     final theme = Theme.of(context);
+    final parentInsets = MainChromeInsets.of(context);
+    final topInset = PiliGlass.enabled ? parentInsets.top : 0.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: TabBar(
+        Padding(
+          padding: EdgeInsets.only(top: topInset),
+          child: Row(
+            children: [
+              Expanded(
+                child: TabBar(
                 overlayColor: const WidgetStatePropertyAll(Colors.transparent),
                 splashFactory: NoSplash.splashFactory,
                 isScrollable: true,
@@ -131,17 +136,21 @@ class _FavPgcPageState extends State<FavPgcPage>
             // ),
             // const SizedBox(width: 12),
           ],
+          ),
         ),
         Expanded(
-          child: TabBarView(
-            controller: _tabController,
-            physics: const NeverScrollableScrollPhysics(),
-            children: List.generate(
-              3,
-              (index) => FavPgcChildPage(
-                type: widget.type,
-                followStatus: index + 1,
-                controllerScope: widget.controllerScope,
+          child: MainChromeInsets(
+            insets: parentInsets.copyWith(top: 0),
+            child: TabBarView(
+              controller: _tabController,
+              physics: const NeverScrollableScrollPhysics(),
+              children: List.generate(
+                3,
+                (index) => FavPgcChildPage(
+                  type: widget.type,
+                  followStatus: index + 1,
+                  controllerScope: widget.controllerScope,
+                ),
               ),
             ),
           ),

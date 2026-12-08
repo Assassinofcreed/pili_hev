@@ -429,9 +429,10 @@ class _MainAppState extends PopScopeState<MainApp>
                   left: PiliGlass.railClearance(
                     context,
                     drawer:
-                        _mainController.horizontalScreen ||
-                        (MediaQuery.isTabletOf(context) &&
-                            _mainController.optTabletNav),
+                        !_mainController.hideSideBarLabel &&
+                        (_mainController.horizontalScreen ||
+                            (MediaQuery.isTabletOf(context) &&
+                                _mainController.optTabletNav)),
                   ),
                 )
         : EdgeInsets.zero;

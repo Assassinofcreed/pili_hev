@@ -13,6 +13,7 @@ import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:material_ui/material_ui.dart';
 
 class FontSettingPage extends StatefulWidget {
@@ -147,8 +148,13 @@ class _FontSettingPageState extends State<FontSettingPage> {
     } else {
       customFonts = null;
     }
+    final useLiquidGlass = PiliGlass.enabled;
+    final topClearance = useLiquidGlass
+        ? PiliGlass.appBarClearance(context)
+        : 0.0;
     return SimpleScaffold(
-      appBar: AppBar(
+      extendBodyBehindAppBar: useLiquidGlass,
+      appBar: PiliGlassAppBar(
         title: const Text('App字体设置'),
         actions: [
           TextButton(
@@ -168,6 +174,7 @@ class _FontSettingPageState extends State<FontSettingPage> {
       ),
       body: SafeArea(
         top: false,
+        minimum: EdgeInsets.only(top: topClearance),
         child: Flex(
           direction: isPortrait ? .vertical : .horizontal,
           children: [

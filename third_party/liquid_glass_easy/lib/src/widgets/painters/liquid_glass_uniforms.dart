@@ -155,7 +155,7 @@ void packLiquidGlassUniforms(
 
   // u_borderWidth
   shader.setFloat(i++, borderWidth * scale);
-  shader.setFloat(i++, shape.borderSoftness);
+  shader.setFloat(i++, shape.borderSoftness * scale);
 
   shader.setFloat(i++, shape.borderColor?.r ?? 0);
   shader.setFloat(i++, shape.borderColor?.g ?? 0);
@@ -449,7 +449,7 @@ void packMetaballGlassUniforms(
   shader.setFloat(i++, smoothness * scale);
   shader.setFloat(i++, diagonalFlip);
   shader.setFloat(i++, borderWidth * scale);
-  shader.setFloat(i++, shape.borderSoftness);
+  shader.setFloat(i++, shape.borderSoftness * scale);
   // u_warpC = (borderAlpha, lightIntensity, lightDirection, honorBackdropAlpha).
   shader.setFloat(i++, borderAlpha);
   shader.setFloat(i++, shape.lightIntensity);

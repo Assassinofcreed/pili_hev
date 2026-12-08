@@ -11,6 +11,7 @@ import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
 import 'package:PiliPlus/common/widgets/gesture/horizontal_drag_gesture_recognizer.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/keep_alive_wrapper.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/route_aware_mixin.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart'
@@ -603,7 +604,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
                 if (roomInfoH5 == null) {
                   return const SizedBox.shrink();
                 }
-                return GestureDetector(
+                final anchorInfo = GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () =>
                       Get.toNamed('/member?mid=${roomInfoH5.roomInfo?.uid}'),
@@ -651,6 +652,21 @@ class _LiveRoomPageState extends State<LiveRoomPage>
                         ),
                       ),
                     ],
+                  ),
+                );
+                if (!PiliGlass.enabled) return anchorInfo;
+                return Theme(
+                  data: pageTheme,
+                  child: PiliGlassSurface(
+                    radius: 22,
+                    role: PiliGlassMaterialRole.control,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      child: anchorInfo,
+                    ),
                   ),
                 );
               },
@@ -851,22 +867,16 @@ class _LiveRoomPageState extends State<LiveRoomPage>
   }
 
   Widget get _buildInputWidget {
-    final child = Container(
-      padding: .only(top: 5, left: 10, right: 10, bottom: padding.bottom),
-      height: 70 + padding.bottom,
-      decoration: const BoxDecoration(
-        borderRadius: .vertical(top: .circular(20)),
-        border: Border(top: BorderSide(color: Color(0x1AFFFFFF))),
-        color: Color(0x1AFFFFFF),
-      ),
-      child: GestureDetector(
-        onTap: liveController.onSendDanmaku,
-        behavior: .opaque,
-        child: Padding(
-          padding: const .only(top: 5, bottom: 10),
-          child: Align(
-            alignment: .topCenter,
-            child: Row(
+    final inputContent = GestureDetector(
+      onTap: liveController.onSendDanmaku,
+      behavior: .opaque,
+      child: Padding(
+        padding: PiliGlass.enabled
+            ? const .symmetric(horizontal: 10, vertical: 8)
+            : const .only(top: 5, bottom: 10),
+        child: Align(
+          alignment: PiliGlass.enabled ? .center : .topCenter,
+          child: Row(
               spacing: 6,
               children: [
                 Obx(
@@ -983,8 +993,30 @@ class _LiveRoomPageState extends State<LiveRoomPage>
             ),
           ),
         ),
-      ),
-    );
+      );
+    final Widget child = PiliGlass.enabled
+        ? Padding(
+            padding: EdgeInsets.fromLTRB(10, 4, 10, padding.bottom + 8),
+            child: Theme(
+              data: pageTheme,
+              child: PiliGlassSurface(
+                radius: 26,
+                role: PiliGlassMaterialRole.panel,
+                materialSettings: PiliGlass.overlaySettings,
+                child: SizedBox(height: 52, child: inputContent),
+              ),
+            ),
+          )
+        : Container(
+            padding: .only(top: 5, left: 10, right: 10, bottom: padding.bottom),
+            height: 70 + padding.bottom,
+            decoration: const BoxDecoration(
+              borderRadius: .vertical(top: .circular(20)),
+              border: Border(top: BorderSide(color: Color(0x1AFFFFFF))),
+              color: Color(0x1AFFFFFF),
+            ),
+            child: inputContent,
+          );
     if (liveController.showSuperChat) {
       return Stack(
         children: [

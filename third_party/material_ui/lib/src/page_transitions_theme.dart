@@ -247,6 +247,42 @@ class _ZoomEnterTransitionState extends State<_ZoomEnterTransition>
 
   @override
   Widget build(BuildContext context) {
+    if (!useSnapshot) {
+      Widget child = FadeTransition(
+        opacity: fadeTransition,
+        child: widget.child,
+      );
+      child = ScaleTransition(
+        scale: scaleTransition,
+        child: child,
+      );
+      if (!widget.reverse) {
+        child = AnimatedBuilder(
+          animation: widget.animation,
+          builder: (BuildContext context, Widget? child) {
+            final double scrimOpacity = widget.animation.isCompleted
+                ? 0.0
+                : _scrimOpacityTween.evaluate(widget.animation) ?? 0.0;
+            if (scrimOpacity <= 0.0) return child!;
+            return Stack(
+              fit: StackFit.passthrough,
+              children: [
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ColoredBox(
+                      color: widget.backgroundColor.withValues(alpha: scrimOpacity),
+                    ),
+                  ),
+                ),
+                child!,
+              ],
+            );
+          },
+          child: child,
+        );
+      }
+      return child;
+    }
     return SnapshotWidget(
       painter: delegate,
       controller: controller,
@@ -349,6 +385,15 @@ class _ZoomExitTransitionState extends State<_ZoomExitTransition>
 
   @override
   Widget build(BuildContext context) {
+    if (!useSnapshot) {
+      return ScaleTransition(
+        scale: scaleTransition,
+        child: FadeTransition(
+          opacity: fadeTransition,
+          child: widget.child,
+        ),
+      );
+    }
     return SnapshotWidget(
       painter: delegate,
       controller: controller,
@@ -536,6 +581,9 @@ class _FadeForwardsSnapshotState extends State<_FadeForwardsSnapshot> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_useSnapshot) {
+      return widget.child ?? const SizedBox.shrink();
+    }
     return SnapshotWidget(
       controller: _controller,
       mode: SnapshotMode.permissive,

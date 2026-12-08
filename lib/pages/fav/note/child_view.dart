@@ -94,7 +94,14 @@ class _FavNoteChildPageState extends State<FavNoteChildPage>
             offset: enableMultiSelect ? const Offset(0, -1) : Offset.zero,
             duration: const Duration(milliseconds: 150),
             child: Container(
-              padding: .only(bottom: padding.bottom),
+              padding: EdgeInsets.only(
+                bottom: PiliGlass.enabled
+                    ? MainChromeInsets.resolve(
+                        context,
+                        minimum: EdgeInsets.only(bottom: padding.bottom),
+                      ).bottom
+                    : padding.bottom,
+              ),
               decoration: BoxDecoration(
                 color: theme.colorScheme.onInverseSurface,
                 border: Border(

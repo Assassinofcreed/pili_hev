@@ -469,6 +469,9 @@ class PopupMenuItemState<T, W extends PopupMenuItem<T>> extends State<W> {
         child: InkWell(
           onTap: widget.enabled ? handleTap : null,
           canRequestFocus: widget.enabled,
+          borderRadius: popupMenuTheme.shape is RoundedRectangleBorder
+              ? const BorderRadius.all(Radius.circular(12))
+              : null,
           mouseCursor: _EffectiveMouseCursor(widget.mouseCursor, popupMenuTheme.mouseCursor),
           child: ListTileTheme.merge(
             contentPadding: EdgeInsets.zero,
@@ -754,12 +757,45 @@ class _PopupMenuState<T> extends State<_PopupMenu<T>> {
         ? _PopupMenuDefaultsM3(context)
         : _PopupMenuDefaultsM2(context);
 
+    final bool useRoundedPill =
+        Theme.of(context).extension<MaterialUISurfaceTheme>()?.builder != null &&
+        (widget.route.shape ?? popupMenuTheme.shape) is RoundedRectangleBorder;
+    final bool isDarkMenu =
+        theme.brightness == Brightness.dark ||
+        (widget.route.color != null &&
+            ThemeData.estimateBrightnessForColor(widget.route.color!) == Brightness.dark);
+
     for (var i = 0; i < widget.route.items.length; i += 1) {
       final CurvedAnimation opacity = _opacities[i];
       Widget item = widget.route.items[i];
       if (widget.route.initialValue != null &&
           widget.route.items[i].represents(widget.route.initialValue)) {
-        item = ColoredBox(color: Theme.of(context).highlightColor, child: item);
+        item = useRoundedPill
+            ? Stack(
+                children: [
+                  Positioned.fill(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: isDarkMenu
+                              ? const Color(0x28FFFFFF)
+                              : theme.colorScheme.primary.withValues(alpha: 0.12),
+                          borderRadius: const BorderRadius.all(Radius.circular(12)),
+                          border: Border.all(
+                            color: isDarkMenu
+                                ? const Color(0x1EFFFFFF)
+                                : theme.colorScheme.primary.withValues(alpha: 0.15),
+                            width: 0.6,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  item,
+                ],
+              )
+            : ColoredBox(color: Theme.of(context).highlightColor, child: item);
       }
       children.add(
         _MenuItem(
@@ -844,7 +880,9 @@ class _PopupMenuState<T> extends State<_PopupMenu<T>> {
             child: Material(
               shape: effectiveShape,
               color: const Color(0x00000000),
-              clipBehavior: widget.clipBehavior,
+              clipBehavior: widget.clipBehavior == Clip.none
+                  ? Clip.antiAlias
+                  : widget.clipBehavior,
               type: MaterialType.card,
               child: animatedChild,
             ),

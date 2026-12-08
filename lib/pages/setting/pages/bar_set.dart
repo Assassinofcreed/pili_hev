@@ -5,6 +5,7 @@ import 'package:PiliPlus/models/common/enum_with_label.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:material_ui/material_ui.dart';
 
 class BarSetPage extends StatefulWidget {
@@ -83,8 +84,13 @@ class _BarSetPageState extends State<BarSetPage> with ReorderMixin {
 
   @override
   Widget build(BuildContext context) {
+    final useLiquidGlass = PiliGlass.enabled;
+    final topClearance = useLiquidGlass
+        ? PiliGlass.appBarClearance(context)
+        : 0.0;
     return SimpleScaffold(
-      appBar: AppBar(
+      extendBodyBehindAppBar: useLiquidGlass,
+      appBar: PiliGlassAppBar(
         title: Text('$title编辑'),
         actions: [
           TextButton(onPressed: onReset, child: const Text('重置')),
@@ -93,6 +99,7 @@ class _BarSetPageState extends State<BarSetPage> with ReorderMixin {
         ],
       ),
       body: ReorderableListView(
+        padding: EdgeInsets.only(top: topClearance),
         onReorderItem: onReorderItem,
         proxyDecorator: proxyDecorator,
         footer: Padding(

@@ -222,20 +222,16 @@ class LocalFaceMaskSession implements LocalMaskSession {
     final paint = ui.Paint()..color = const ui.Color(0xFF000000);
     for (final face in faces.take(16)) {
       if (face.isEmpty || !face.isFinite) continue;
-      // Extend the detected face to cover forehead and movement between samples.
+      // Extend the detected face to cover forehead and movement with a soft feathered oval.
       final rect = ui.Rect.fromLTRB(
-        (face.left - face.width * .18) * width,
-        (face.top - face.height * .30) * height,
-        (face.right + face.width * .18) * width,
-        (face.bottom + face.height * .18) * height,
+        (face.left - face.width * .12) * width,
+        (face.top - face.height * .26) * height,
+        (face.right + face.width * .12) * width,
+        (face.bottom + face.height * .10) * height,
       );
-      canvas.drawRRect(
-        ui.RRect.fromRectAndRadius(
-          rect,
-          ui.Radius.circular(rect.shortestSide * .25),
-        ),
-        paint,
-      );
+      final blurSigma = (rect.shortestSide * .12).clamp(2.0, 12.0);
+      paint.maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, blurSigma);
+      canvas.drawOval(rect, paint);
     }
     final picture = recorder.endRecording();
     try {

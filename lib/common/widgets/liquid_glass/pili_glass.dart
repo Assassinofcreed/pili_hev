@@ -6,6 +6,8 @@ import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/theme/pili_glass_theme.dart';
 import 'package:PiliPlus/common/widgets/liquid_glass/pili_playback_diagnostics.dart';
 import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass_refresh.dart';
+import 'package:PiliPlus/common/widgets/scroll_behavior.dart'
+    show NoOverscrollIndicator;
 import 'package:PiliPlus/models/common/app_visual_style.dart';
 import 'package:PiliPlus/models/common/glass_optics_profile.dart';
 import 'package:PiliPlus/models/common/liquid_glass_settings.dart';
@@ -31,27 +33,50 @@ Widget buildPiliGlassMaterialSurface(
     builder: (context, _, fallback) {
       if (!PiliGlass.enabled) return fallback!;
       final shape = details.shape;
+      final isMenuKind =
+          details.kind == MaterialUISurfaceKind.popupMenu ||
+          details.kind == MaterialUISurfaceKind.dropdownMenu ||
+          details.kind == MaterialUISurfaceKind.menu;
+      final fallbackRadius = switch (details.kind) {
+        MaterialUISurfaceKind.dialog => 28.0,
+        MaterialUISurfaceKind.popupMenu ||
+        MaterialUISurfaceKind.dropdownMenu ||
+        MaterialUISurfaceKind.menu => 20.0,
+        MaterialUISurfaceKind.bottomSheet => 28.0,
+      };
       final radius = switch (shape) {
         RoundedRectangleBorder(:final borderRadius) => () {
           final resolved = borderRadius.resolve(Directionality.of(context));
-          return math.min(
-            math.min(resolved.topLeft.x, resolved.topRight.x),
-            math.min(resolved.bottomLeft.x, resolved.bottomRight.x),
-          );
+          if (details.kind == MaterialUISurfaceKind.bottomSheet) {
+            final topRadius = math.min(resolved.topLeft.x, resolved.topRight.x);
+            return topRadius > 0 ? topRadius : fallbackRadius;
+          }
+          final corners = [
+            resolved.topLeft.x,
+            resolved.topRight.x,
+            resolved.bottomLeft.x,
+            resolved.bottomRight.x,
+          ];
+          final minCorner = corners.reduce(math.min);
+          final extracted = minCorner > 0
+              ? minCorner
+              : () {
+                  final positive = corners.where((r) => r > 0);
+                  return positive.isNotEmpty
+                      ? positive.reduce(math.min)
+                      : fallbackRadius;
+                }();
+          if (isMenuKind && extracted <= 4.0) return fallbackRadius;
+          return extracted;
         }(),
-        _ => switch (details.kind) {
-          MaterialUISurfaceKind.dialog => 28.0,
-          MaterialUISurfaceKind.popupMenu ||
-          MaterialUISurfaceKind.dropdownMenu ||
-          MaterialUISurfaceKind.menu => 16.0,
-          MaterialUISurfaceKind.bottomSheet => 28.0,
-        },
+        _ => fallbackRadius,
       };
       return RepaintBoundary(
         child: PiliGlassSurface(
           forceEnabled: true,
           radius: radius,
           role: PiliGlassMaterialRole.panel,
+          materialSettings: PiliGlass.overlaySettings,
           child: const SizedBox.expand(),
         ),
       );
@@ -64,6 +89,10 @@ abstract final class PiliGlass {
   static const double navigationGap = 10;
   static const double navigationEdgeExtent = 34;
   static const double playbackBarHeight = 45;
+  static const double playbackBarHorizontalMargin = 8;
+  static const double playbackBarVerticalMargin = 4;
+  static double get playbackBarClearance =>
+      playbackBarHeight + playbackBarVerticalMargin * 2;
   static const double floatingActionButtonSize = 56;
   static const double floatingActionButtonRadius = 16;
   static const double railGap = 8;
@@ -103,6 +132,20 @@ abstract final class PiliGlass {
 
   static LiquidGlassSettings get settings =>
       debugSettingsOverride ?? Pref.liquidGlassSettings;
+
+  static LiquidGlassSettings get overlaySettings {
+    final base = settings;
+    return base.copyWith(
+      blurRadius: math.min(
+        LiquidGlassSettings.maxBlurRadius,
+        base.blurRadius * 1.15,
+      ),
+      tintOpacity: math.min(
+        LiquidGlassSettings.maxTintOpacity,
+        base.tintOpacity + 0.08,
+      ),
+    );
+  }
 
   static double navigationClearance(BuildContext context) =>
       navigationHeight +
@@ -157,45 +200,74 @@ abstract final class PiliGlass {
     final tokens = PiliGlassTheme.of(context);
     if (opticsProfile == GlassOpticsProfile.kyant) {
       final material = materialSettings ?? settings;
-      final isDark = ColorScheme.of(context).brightness == Brightness.dark;
+      final colors = ColorScheme.of(context);
+      final isDark = colors.brightness == Brightness.dark;
+      final isPureBlack = isDark && colors.surface == Colors.black;
       final isControl = role == PiliGlassMaterialRole.control;
       final blur = isControl ? material.blurRadius * 0.25 : material.blurRadius;
       final refractionHeight = isControl
           ? material.refractionHeight * 0.5
           : material.refractionHeight;
+      final baseTint = isDark
+          ? (isPureBlack
+                ? Color.lerp(
+                    const Color(0xFF1C1C20),
+                    colors.surfaceContainerHigh,
+                    0.20,
+                  )!
+                : Color.lerp(
+                    const Color(0xFF141418),
+                    colors.surfaceContainerHigh,
+                    0.25,
+                  )!)
+          : Color.lerp(
+              const Color(0xFFFAFAFA),
+              colors.surfaceContainerHigh,
+              0.28,
+            )!;
+      final staticChromatic = (!isControl && material.chromaticAberration)
+          ? (role == PiliGlassMaterialRole.navigation ? 0.22 : 0.18)
+          : 0.0;
 
       return LiquidGlassStyle(
-        shape: LiquidGlassShape.roundedRectangle(
+        shape: LiquidGlassShape.continuousRoundedRectangle(
           cornerRadius: radius,
-          borderWidth: 0.5,
-          lightColor: const Color(0x80FFFFFF),
-          lightIntensity: 1,
-          lightDirection: 45,
-          borderType: const ClassicBorder(
-            borderSoftness: 0.25,
-            shadowColor: Color(0x00FFFFFF),
-          ),
+          borderWidth: isDark ? 0.75 : 0.85,
+          lightColor: isDark
+              ? (isPureBlack
+                    ? const Color(0x99FFFFFF)
+                    : const Color(0x78FFFFFF))
+              : const Color(0xCCFFFFFF),
+          lightIntensity: isPureBlack ? 1.1 : 0.95,
+          lightDirection: 55,
+          borderType: isDark
+              ? const OpticalBorder(
+                  borderSaturation: 1.2,
+                  ambientIntensity: 0.75,
+                  borderSolidity: 0.18,
+                  lightSpread: 0.58,
+                )
+              : const OpticalBorder(
+                  borderSaturation: 1.15,
+                  ambientIntensity: 0.85,
+                  borderSolidity: 0.22,
+                  lightSpread: 0.60,
+                ),
         ),
         appearance: LiquidGlassAppearance(
           saturation: material.saturation,
           blur: LiquidGlassBlur(sigmaX: blur, sigmaY: blur),
           color: isControl
               ? Colors.transparent
-              : isDark
-              ? const Color(
-                  0xFF121212,
-                ).withValues(alpha: material.tintOpacity)
-              : const Color(
-                  0xFFFAFAFA,
-                ).withValues(alpha: material.tintOpacity),
-          shadow: const LiquidGlassShadow(
+              : baseTint.withValues(alpha: material.tintOpacity),
+          shadow: LiquidGlassShadow(
             blur: 24,
-            opacity: 0.1,
-            offset: Offset(0, 4),
+            opacity: isDark ? 0.22 : 0.14,
+            offset: const Offset(0, 4),
           ),
         ),
         refraction: LiquidGlassRefraction(
-          chromaticAberration: 0,
+          chromaticAberration: staticChromatic,
           refractionType: KyantRefraction(
             refractionHeight: refractionHeight,
             refractionAmount: material.refractionAmount,
@@ -292,17 +364,11 @@ abstract final class PiliGlass {
     BuildContext context, {
     required double radius,
   }) {
-    final useKyantMaterial = opticsProfile == GlassOpticsProfile.kyant;
     return LiquidGlassStyle(
-      shape: useKyantMaterial
-          ? LiquidGlassShape.roundedRectangle(
-              cornerRadius: radius,
-              borderWidth: 0,
-            )
-          : LiquidGlassShape.continuousRoundedRectangle(
-              cornerRadius: radius,
-              borderWidth: 0,
-            ),
+      shape: LiquidGlassShape.continuousRoundedRectangle(
+        cornerRadius: radius,
+        borderWidth: 0,
+      ),
       appearance: LiquidGlassAppearance(color: selectionPillColor(context)),
     );
   }
@@ -312,18 +378,23 @@ abstract final class PiliGlass {
     required double radius,
   }) {
     final tokens = PiliGlassTheme.of(context);
+    final isDark = ColorScheme.of(context).brightness == Brightness.dark;
     final useKyantMaterial = opticsProfile == GlassOpticsProfile.kyant;
     return LiquidGlassStyle(
       shape: useKyantMaterial
-          ? LiquidGlassShape.roundedRectangle(
+          ? LiquidGlassShape.continuousRoundedRectangle(
               cornerRadius: radius,
-              borderWidth: 0.5,
-              lightColor: const Color(0x80FFFFFF),
+              borderWidth: 0.65,
+              lightColor: isDark
+                  ? const Color(0x88FFFFFF)
+                  : const Color(0xCCFFFFFF),
               lightIntensity: 1,
-              lightDirection: 45,
-              borderType: const ClassicBorder(
-                borderSoftness: 0.25,
-                shadowColor: Color(0x00FFFFFF),
+              lightDirection: 55,
+              borderType: const OpticalBorder(
+                borderSaturation: 1.15,
+                ambientIntensity: 0.8,
+                borderSolidity: 0.18,
+                lightSpread: 0.58,
               ),
             )
           : LiquidGlassShape.continuousRoundedRectangle(
@@ -332,12 +403,12 @@ abstract final class PiliGlass {
               lightColor: tokens.border,
             ),
       appearance: useKyantMaterial
-          ? const LiquidGlassAppearance(
-              color: Color(0x08000000),
+          ? LiquidGlassAppearance(
+              color: isDark ? const Color(0x14FFFFFF) : const Color(0x08000000),
               shadow: LiquidGlassShadow(
                 blur: 24,
-                opacity: 0.1,
-                offset: Offset(0, 4),
+                opacity: isDark ? 0.18 : 0.12,
+                offset: const Offset(0, 4),
               ),
             )
           : LiquidGlassAppearance(
@@ -588,7 +659,26 @@ class PiliGlassScrollEdge extends StatelessWidget {
     // material. Leaving PiliPlus's extra edge-blur underneath would erase the
     // detail the lens needs in order to show refraction.
     if (PiliGlass.opticsProfile == GlassOpticsProfile.kyant) {
-      return const SizedBox.shrink();
+      final colors = ColorScheme.of(context);
+      final isDark = colors.brightness == Brightness.dark;
+      final isTop = edge == PiliGlassEdge.top;
+      return IgnorePointer(
+        child: SizedBox(
+          height: height,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: isTop ? Alignment.topCenter : Alignment.bottomCenter,
+                end: isTop ? Alignment.bottomCenter : Alignment.topCenter,
+                colors: [
+                  colors.surface.withValues(alpha: isDark ? 0.34 : 0.28),
+                  colors.surface.withValues(alpha: 0),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
     }
     final tokens = PiliGlassTheme.of(context);
     return LiquidGlassScrollEdge(
@@ -636,6 +726,85 @@ class PiliGlassSurface extends StatelessWidget {
         materialSettings: materialSettings,
       ),
       child: child,
+    );
+  }
+}
+
+class PiliGlassPressable extends StatefulWidget {
+  const PiliGlassPressable({
+    super.key,
+    required this.child,
+    this.pressedScale = 0.96,
+    this.highlightRadius,
+    this.enabled = true,
+  });
+
+  final Widget child;
+  final double pressedScale;
+  final BorderRadius? highlightRadius;
+  final bool enabled;
+
+  @override
+  State<PiliGlassPressable> createState() => _PiliGlassPressableState();
+}
+
+class _PiliGlassPressableState extends State<PiliGlassPressable> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed == value) return;
+    setState(() => _pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.enabled || !PiliGlass.enabled || PiliGlass.reduceMotion(context)) {
+      return widget.child;
+    }
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    Widget content = widget.child;
+    if (widget.highlightRadius case final radius?) {
+      content = Stack(
+        fit: StackFit.passthrough,
+        children: [
+          content,
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedOpacity(
+                opacity: _pressed ? 1.0 : 0.0,
+                duration: const Duration(milliseconds: 90),
+                curve: Curves.easeOut,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: radius,
+                    color: isDark
+                        ? const Color(0x16FFFFFF)
+                        : const Color(0x10000000),
+                    border: Border.all(
+                      color: isDark
+                          ? const Color(0x30FFFFFF)
+                          : const Color(0x24FFFFFF),
+                      width: 0.75,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _setPressed(true),
+      onPointerUp: (_) => _setPressed(false),
+      onPointerCancel: (_) => _setPressed(false),
+      child: AnimatedScale(
+        scale: _pressed ? widget.pressedScale : 1.0,
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOutCubic,
+        child: content,
+      ),
     );
   }
 }
@@ -810,7 +979,12 @@ class PiliGlassPlaybackLayout extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         child,
-        Positioned(top: 0, left: 0, right: 0, child: bar),
+        Positioned(
+          top: PiliGlass.playbackBarVerticalMargin,
+          left: PiliGlass.playbackBarHorizontalMargin,
+          right: PiliGlass.playbackBarHorizontalMargin,
+          child: bar,
+        ),
       ],
     );
   }
@@ -857,22 +1031,25 @@ class PiliGlassFloatingActionButton extends StatelessWidget {
       PiliGlass.floatingActionButtonRadius,
     );
 
-    Widget button = SizedBox.square(
-      dimension: PiliGlass.floatingActionButtonSize,
-      child: PiliGlassNavigationSurface(
-        forceEnabled: true,
-        radius: PiliGlass.floatingActionButtonRadius,
-        child: Material(
-          type: MaterialType.transparency,
-          shape: RoundedRectangleBorder(borderRadius: borderRadius),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onPressed,
-            borderRadius: borderRadius,
-            child: Center(
-              child: IconTheme.merge(
-                data: IconThemeData(color: foregroundColor, size: 24),
-                child: child,
+    Widget button = PiliGlassPressable(
+      highlightRadius: borderRadius,
+      child: SizedBox.square(
+        dimension: PiliGlass.floatingActionButtonSize,
+        child: PiliGlassNavigationSurface(
+          forceEnabled: true,
+          radius: PiliGlass.floatingActionButtonRadius,
+          child: Material(
+            type: MaterialType.transparency,
+            shape: RoundedRectangleBorder(borderRadius: borderRadius),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onPressed,
+              borderRadius: borderRadius,
+              child: Center(
+                child: IconTheme.merge(
+                  data: IconThemeData(color: foregroundColor, size: 24),
+                  child: child,
+                ),
               ),
             ),
           ),
@@ -998,6 +1175,19 @@ class PiliGlassTabBar extends StatelessWidget {
         builder: (context, constraints) {
           final width = constraints.maxWidth;
           final cellWidth = (width - padding * 2) / labels.length;
+          if (labels.length >= 5 && cellWidth < 64.0) {
+            return _PiliGlassCompactTabBar(
+              controller: controller,
+              labels: labels,
+              onTap: onTap,
+              height: height,
+              padding: padding,
+              growHeight: growHeight,
+              selectedTextStyle: effectiveSelectedText,
+              unselectedTextStyle: effectiveUnselectedText,
+              reduceMotion: reduceMotion,
+            );
+          }
           final cellHeight = height - padding * 2;
           final maxExtraWidth = growHeight * (cellWidth / cellHeight);
           final maxPillHeight = cellHeight + growHeight;
@@ -1294,11 +1484,13 @@ class _PiliGlassCompactTabBarState extends State<_PiliGlassCompactTabBar> {
         return SizedBox(
           key: _viewportKey,
           height: widget.height,
-          child: SingleChildScrollView(
-            controller: _scrollController,
-            scrollDirection: Axis.horizontal,
-            physics: const ClampingScrollPhysics(),
-            child: SizedBox(
+          child: ScrollConfiguration(
+            behavior: const NoOverscrollIndicator(),
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              scrollDirection: Axis.horizontal,
+              physics: const ClampingScrollPhysics(),
+              child: SizedBox(
               width: stripWidth,
               height: widget.height,
               child: Stack(
@@ -1386,6 +1578,7 @@ class _PiliGlassCompactTabBarState extends State<_PiliGlassCompactTabBar> {
                   ),
                 ],
               ),
+            ),
             ),
           ),
         );
@@ -1612,18 +1805,20 @@ class _PiliGlassBottomNavigationState extends State<PiliGlassBottomNavigation> {
             style: barStyle,
             itemStyle: LiquidGlassTabItemStyle(
               selectedColor: colors.primary,
-              unselectedColor: tokens.mutedForeground,
+              unselectedColor: colors.onSurface.withValues(
+                alpha: colors.brightness == Brightness.dark ? 0.78 : 0.72,
+              ),
               iconSize: 22,
               underGlassIconSize: reduceMotion
                   ? 22
                   : useKyantMaterial
-                  ? 26.4
+                  ? (widget.items.length >= 5 ? 24.5 : 26.4)
                   : 23,
               labelFontSize: 10.5,
               underGlassLabelFontSize: reduceMotion
                   ? 10.5
                   : useKyantMaterial
-                  ? 12.6
+                  ? (widget.items.length >= 5 ? 11.4 : 12.2)
                   : 11,
               iconLabelGap: 2,
             ),
@@ -1633,7 +1828,9 @@ class _PiliGlassBottomNavigationState extends State<PiliGlassBottomNavigation> {
                   : LiquidGlassPillMode.impellerOnly,
               animated: !reduceMotion,
               animationDuration: tokens.motionDuration,
-              growHeight: useKyantMaterial ? 22 : 6,
+              growHeight: useKyantMaterial
+                  ? (widget.items.length >= 5 ? 14 : 20)
+                  : 6,
               distortion: tokens.distortion,
               distortionWidth: tokens.distortionWidth,
               travelStiffness: 300,
@@ -1868,7 +2065,12 @@ class PiliGlassAppBar extends StatelessWidget implements PreferredSizeWidget {
                                     ? null
                                     : SizedBox(
                                         width: leadingWidth ?? toolbarHeight,
-                                        child: Center(child: effectiveLeading),
+                                        child: Center(
+                                          child: PiliGlassPressable(
+                                            pressedScale: 0.94,
+                                            child: effectiveLeading,
+                                          ),
+                                        ),
                                       ),
                                 middle: Semantics(
                                   header: true,
@@ -1889,7 +2091,14 @@ class PiliGlassAppBar extends StatelessWidget implements PreferredSizeWidget {
                                         ),
                                         child: Row(
                                           mainAxisSize: MainAxisSize.min,
-                                          children: actions!,
+                                          children: actions!
+                                              .map(
+                                                (action) => PiliGlassPressable(
+                                                  pressedScale: 0.94,
+                                                  child: action,
+                                                ),
+                                              )
+                                              .toList(growable: false),
                                         ),
                                       ),
                                 centerMiddle: centerTitle,

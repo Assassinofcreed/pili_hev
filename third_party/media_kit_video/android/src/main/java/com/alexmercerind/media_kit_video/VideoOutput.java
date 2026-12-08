@@ -234,6 +234,11 @@ public class VideoOutput {
 
     /** Read the latest video buffer without copying video pixels through Dart. */
     public void captureBitmap(FrameCallback callback) {
+        captureBitmap(640, callback);
+    }
+
+    /** Read the latest video buffer downscaled to at most maxDimension on its longest edge. */
+    public void captureBitmap(int maxDimension, FrameCallback callback) {
         final Surface source;
         final long generation;
         final int width;
@@ -249,9 +254,14 @@ public class VideoOutput {
                 callback.error("A video copy is already pending");
                 return;
             }
-            final double scale = Math.min(1.0, 640.0 / Math.max(surfaceWidth, surfaceHeight));
-            width = Math.max(1, (int) Math.round(surfaceWidth * scale));
-            height = Math.max(1, (int) Math.round(surfaceHeight * scale));
+            final int clampedMax = Math.max(128, Math.min(640, maxDimension));
+            final double scale = Math.min(1.0, (double) clampedMax / Math.max(surfaceWidth, surfaceHeight));
+            int w = Math.max(1, (int) Math.round(surfaceWidth * scale));
+            int h = Math.max(1, (int) Math.round(surfaceHeight * scale));
+            if (w >= 16) w = (w + 1) & ~1;
+            if (h >= 16) h = (h + 1) & ~1;
+            width = w;
+            height = h;
             source = surface;
             generation = surfaceGeneration;
             if (captureThread == null) {

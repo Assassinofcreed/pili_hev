@@ -360,13 +360,15 @@ class MyApp extends StatelessWidget {
         child: child,
       );
     }
-    if (!Pref.seamlessVideoTransition) {
-      return child;
-    }
+    final enableSeamless = Pref.seamlessVideoTransition;
     return Listener(
       behavior: HitTestBehavior.translucent,
-      onPointerDown:
-          SeamlessVideoTransitionCoordinator.instance.recordPointerDown,
+      onPointerDown: enableSeamless
+          ? SeamlessVideoTransitionCoordinator.instance.recordPointerDown
+          : null,
+      onPointerCancel: enableSeamless
+          ? SeamlessVideoTransitionCoordinator.instance.recordPointerCancel
+          : null,
       child: child,
     );
   }

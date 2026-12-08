@@ -51,6 +51,7 @@ class EpisodePanel extends CommonSlidePage {
     this.episodeType,
     required this.isSidePanel,
     required this.introController,
+    this.topInset = 0,
   });
 
   final EpisodeType type;
@@ -58,6 +59,7 @@ class EpisodePanel extends CommonSlidePage {
   final bool isSidePanel;
   final VoidCallback? onReverse;
   final CommonIntroController introController;
+  final double topInset;
 
   @override
   State<EpisodePanel> createState() => _EpisodePanelState();
@@ -450,7 +452,7 @@ class _EpisodePanelState extends State<EpisodePanel>
       slivers: [
         SliverPadding(
           padding: EdgeInsets.only(
-            top: 7,
+            top: (_isSidePanel ? widget.topInset : 0) + 7,
             bottom: MediaQuery.viewPaddingOf(context).bottom + 100,
           ),
           sliver: child,

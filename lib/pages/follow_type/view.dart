@@ -1,6 +1,7 @@
 import 'package:PiliPlus/common/skeleton/msg_feed_top.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
@@ -21,20 +22,34 @@ abstract class FollowTypePageState<T extends StatefulWidget> extends State<T> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).colorScheme;
+    final currentAppBar = appBar;
+    final useLiquidGlass = PiliGlass.enabled && currentAppBar != null;
+    final topClearance = useLiquidGlass
+        ? PiliGlass.appBarClearance(context)
+        : 0.0;
     return SimpleScaffold(
-      appBar: appBar,
-      body: refreshIndicator(
-        onRefresh: controller.onRefresh,
-        child: CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          // controller: controller.scrollController,
-          slivers: [
-            ViewSliverSafeArea(
-              sliver: Obx(
-                () => _buildBody(theme, controller.loadingState.value),
+      extendBodyBehindAppBar: useLiquidGlass,
+      appBar: currentAppBar,
+      body: MainChromeInsets(
+        insets: MainChromeInsets.merge(
+          MainChromeInsets.of(context),
+          EdgeInsets.only(top: topClearance),
+        ),
+        child: refreshIndicator(
+          onRefresh: controller.onRefresh,
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            // controller: controller.scrollController,
+            slivers: [
+              if (topClearance > 0)
+                SliverToBoxAdapter(child: SizedBox(height: topClearance)),
+              ViewSliverSafeArea(
+                sliver: Obx(
+                  () => _buildBody(theme, controller.loadingState.value),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

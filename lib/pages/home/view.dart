@@ -87,7 +87,7 @@ class _HomePageState extends CommonPageState<HomePage>
         ),
         child: tabs,
       );
-      if (!liquidPortrait &&
+      if (!PiliGlass.enabled &&
           _homeController.hideTopBar &&
           _mainController.barHideType == .instant) {
         tabBar = Material(

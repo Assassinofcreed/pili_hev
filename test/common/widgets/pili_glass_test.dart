@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:PiliPlus/common/theme/pili_glass_theme.dart';
+import 'package:PiliPlus/common/widgets/custom_toast.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart'
     as pili_refresh;
 import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
@@ -226,8 +227,8 @@ void main() {
     expect(kyant.depthEffect, isFalse);
     expect(kyantStyle.refraction.chromaticAberration, 0);
     expect(kyantStyle.shape?.cornerRadius, 28);
-    expect(kyantStyle.shape?.borderWidth, 0.5);
-    expect(kyantStyle.shape?.borderType, isA<ClassicBorder>());
+    expect(kyantStyle.shape?.borderWidth, 0.85);
+    expect(kyantStyle.shape?.borderType, isA<OpticalBorder>());
     expect(kyantStyle.appearance.blur.sigmaX, 2);
     expect(kyantStyle.appearance.color, Colors.transparent);
     expect(kyantStyle.appearance.saturation, 1.5);
@@ -690,8 +691,17 @@ void main() {
 
     expect(tester.getTopLeft(find.byKey(contentKey)).dy, 0);
     expect(tester.getSize(find.byKey(contentKey)).height, 200);
-    expect(tester.getTopLeft(find.byKey(barKey)).dy, 0);
-    expect(tester.getSize(find.byKey(barKey)).width, 240);
+    expect(
+      tester.getTopLeft(find.byKey(barKey)),
+      const Offset(
+        PiliGlass.playbackBarHorizontalMargin,
+        PiliGlass.playbackBarVerticalMargin,
+      ),
+    );
+    expect(
+      tester.getSize(find.byKey(barKey)).width,
+      240 - PiliGlass.playbackBarHorizontalMargin * 2,
+    );
   });
 
   testWidgets('playback layout preserves the legacy vertical geometry', (
@@ -1831,6 +1841,400 @@ void main() {
     expect(find.text('glass-sheet'), findsOneWidget);
     expect(find.byType(LiquidGlassLens), findsOneWidget);
   });
+
+  testWidgets(
+    'bottom sheet material surface preserves top corner radius instead of zero',
+    (tester) async {
+      PiliGlass.debugEnabledOverride = true;
+      PiliGlass.debugOpticsOverride = GlassOpticsProfile.kyant;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => buildPiliGlassMaterialSurface(
+              context,
+              const MaterialUISurfaceDetails(
+                kind: MaterialUISurfaceKind.bottomSheet,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
+                ),
+              ),
+              const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      );
+
+      final lens = tester.widget<LiquidGlassLens>(find.byType(LiquidGlassLens));
+      expect(lens.style.shape?.cornerRadius, 25);
+    },
+  );
+
+  testWidgets(
+    'Kyant style adapts across light, dark, and pure-black themes with static dispersion',
+    (tester) async {
+      PiliGlass.debugOpticsOverride = GlassOpticsProfile.kyant;
+      PiliGlass.debugSettingsOverride = LiquidGlassSettings.official;
+      late LiquidGlassStyle lightPanel;
+      late LiquidGlassStyle darkPanel;
+      late LiquidGlassStyle pureBlackPanel;
+      late LiquidGlassStyle darkPill;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Column(
+            children: [
+              Theme(
+                data: ThemeData(
+                  colorScheme: ColorScheme.fromSeed(
+                    seedColor: Colors.pink,
+                    brightness: Brightness.light,
+                  ),
+                ),
+                child: Builder(
+                  builder: (context) {
+                    lightPanel = PiliGlass.styleFor(
+                      context,
+                      role: PiliGlassMaterialRole.panel,
+                    );
+                    return const SizedBox.shrink();
+                  },
+                ),
+              ),
+              Theme(
+                data: ThemeData(
+                  colorScheme: ColorScheme.fromSeed(
+                    seedColor: Colors.pink,
+                    brightness: Brightness.dark,
+                  ),
+                ),
+                child: Builder(
+                  builder: (context) {
+                    darkPanel = PiliGlass.styleFor(
+                      context,
+                      role: PiliGlassMaterialRole.panel,
+                    );
+                    darkPill = PiliGlass.selectionPillGlassStyle(
+                      context,
+                      radius: 28,
+                    );
+                    return const SizedBox.shrink();
+                  },
+                ),
+              ),
+              Theme(
+                data: ThemeData(
+                  colorScheme: ColorScheme.fromSeed(
+                    seedColor: Colors.pink,
+                    brightness: Brightness.dark,
+                  ).copyWith(surface: Colors.black),
+                ),
+                child: Builder(
+                  builder: (context) {
+                    pureBlackPanel = PiliGlass.styleFor(
+                      context,
+                      role: PiliGlassMaterialRole.panel,
+                    );
+                    return const SizedBox.shrink();
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      expect(lightPanel.refraction.chromaticAberration, greaterThan(0));
+      expect(darkPanel.appearance.color, isNot(lightPanel.appearance.color));
+      expect(
+        pureBlackPanel.appearance.color,
+        isNot(darkPanel.appearance.color),
+      );
+      expect(
+        pureBlackPanel.shape!.lightIntensity,
+        greaterThan(darkPanel.shape!.lightIntensity),
+      );
+      expect(darkPill.appearance.color, const Color(0x14FFFFFF));
+    },
+  );
+
+  testWidgets(
+    'PiliGlassTabBar auto-switches to horizontal scrolling when many tabs are cramped',
+    (tester) async {
+      PiliGlass.debugEnabledOverride = true;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: SizedBox(
+              width: 320,
+              child: DefaultTabController(
+                length: 7,
+                child: Builder(
+                  builder: (context) => PiliGlassTabBar(
+                    controller: DefaultTabController.of(context),
+                    labels: const ['视频', '番剧', '影视', '专栏', '笔记', '话题', '课堂'],
+                    current: const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final scrollable = tester.state<ScrollableState>(
+        find.byType(Scrollable).first,
+      );
+      expect(scrollable.position.maxScrollExtent, greaterThan(0));
+      expect(PiliGlass.playbackBarClearance, PiliGlass.playbackBarHeight + 8);
+    },
+  );
+
+  testWidgets(
+    'popupMenu glass surface promotes tiny default radius to 20 and clips foreground',
+    (tester) async {
+      PiliGlass.debugEnabledOverride = true;
+      addTearDown(() => PiliGlass.debugEnabledOverride = null);
+
+      Future<double> radiusFor(ShapeBorder? shape) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (context) => SizedBox(
+                width: 120,
+                height: 200,
+                child: buildPiliGlassMaterialSurface(
+                  context,
+                  MaterialUISurfaceDetails(
+                    kind: MaterialUISurfaceKind.popupMenu,
+                    shape: shape,
+                  ),
+                  const SizedBox.shrink(),
+                ),
+              ),
+            ),
+          ),
+        );
+        return tester.widget<PiliGlassSurface>(find.byType(PiliGlassSurface)).radius;
+      }
+
+      expect(await radiusFor(null), 20.0);
+      expect(
+        await radiusFor(
+          const RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(4)),
+          ),
+        ),
+        20.0,
+      );
+      expect(
+        await radiusFor(
+          const RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(14)),
+          ),
+        ),
+        14.0,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            useMaterial3: true,
+            popupMenuTheme: const PopupMenuThemeData(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.all(Radius.circular(20)),
+              ),
+            ),
+            extensions: const [
+              MaterialUISurfaceTheme(builder: buildPiliGlassMaterialSurface),
+            ],
+          ),
+          home: Scaffold(
+            body: Center(
+              child: PopupMenuButton<String>(
+                initialValue: '自动',
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: '拉伸', child: Text('拉伸')),
+                  PopupMenuItem(value: '自动', child: Text('自动')),
+                ],
+                child: const Text('画面比例'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('画面比例'));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<PiliGlassSurface>(find.byType(PiliGlassSurface)).radius,
+        20.0,
+      );
+      final menuSurface = tester.widget<MaterialUISurface>(
+        find.byType(MaterialUISurface),
+      );
+      final foregroundMaterial = menuSurface.child as Material;
+      expect(foregroundMaterial.clipBehavior, Clip.antiAlias);
+      // Selected item renders inset rounded pill instead of edge-to-edge ColoredBox.
+      expect(
+        find.descendant(
+          of: find.byType(MaterialUISurface),
+          matching: find.byType(ColoredBox),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(MaterialUISurface),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is DecoratedBox &&
+                widget.decoration is BoxDecoration &&
+                (widget.decoration as BoxDecoration).borderRadius ==
+                    const BorderRadius.all(Radius.circular(12)),
+          ),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'PiliGlassPressable animates on press without blocking child InkWell taps',
+    (tester) async {
+      PiliGlass.debugEnabledOverride = true;
+      addTearDown(() => PiliGlass.debugEnabledOverride = null);
+      var tapped = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: PiliGlassPressable(
+                highlightRadius: const BorderRadius.all(Radius.circular(16)),
+                child: InkWell(
+                  onTap: () => tapped = true,
+                  child: const SizedBox(
+                    width: 80,
+                    height: 44,
+                    child: Center(child: Text('点击')),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('点击')),
+      );
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(
+        tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale,
+        0.96,
+      );
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(tapped, isTrue);
+      expect(
+        tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale,
+        1.0,
+      );
+    },
+  );
+
+  testWidgets(
+    'CustomToast, LoadingWidget, and NotifyWarning use PiliGlassSurface in Liquid mode',
+    (tester) async {
+      PiliGlass.debugEnabledOverride = true;
+      addTearDown(() => PiliGlass.debugEnabledOverride = null);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CustomToast('已点赞'),
+                LoadingWidget('加载中'),
+                NotifyWarning('网络异常'),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byType(PiliGlassSurface), findsNWidgets(3));
+      expect(find.text('已点赞'), findsOneWidget);
+      expect(find.text('加载中'), findsOneWidget);
+      expect(find.text('网络异常'), findsOneWidget);
+
+      PiliGlass.debugEnabledOverride = false;
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                LoadingWidget('加载中'),
+                NotifyWarning('网络异常'),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(PiliGlassSurface), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'non-snapshotting Android page transitions avoid SnapshotWidget during animation',
+    (tester) async {
+      for (final builder in const <PageTransitionsBuilder>[
+        FadeForwardsPageTransitionsBuilder(allowSnapshotting: false),
+        ZoomPageTransitionsBuilder(
+          allowSnapshotting: false,
+          allowEnterRouteSnapshotting: false,
+        ),
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            key: ValueKey(builder),
+            theme: ThemeData(
+              useMaterial3: true,
+              platform: TargetPlatform.android,
+              pageTransitionsTheme: PageTransitionsTheme(
+                builders: {TargetPlatform.android: builder},
+              ),
+            ),
+            home: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const Scaffold(
+                      body: Center(child: Text('目标页')),
+                    ),
+                  ),
+                ),
+                child: const Text('跳转'),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('跳转'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 120));
+
+        expect(find.byType(SnapshotWidget), findsNothing);
+        expect(find.text('目标页'), findsOneWidget);
+        await tester.pumpAndSettle();
+      }
+    },
+  );
 }
 
 class _CompactTabsHarness extends StatefulWidget {

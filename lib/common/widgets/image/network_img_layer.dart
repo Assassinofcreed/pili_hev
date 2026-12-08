@@ -1,6 +1,5 @@
 import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/style.dart';
-import 'package:PiliPlus/common/widgets/seamless_video_transition.dart';
 import 'package:PiliPlus/models/common/image_type.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
@@ -23,7 +22,6 @@ class NetworkImgLayer extends StatelessWidget {
     this.fit = .cover,
     this.alignment = .center,
     this.cacheWidth,
-    this.forceSeamlessVideoTransition = false,
   });
 
   final String? src;
@@ -38,7 +36,6 @@ class NetworkImgLayer extends StatelessWidget {
   final BoxFit fit;
   final Alignment alignment;
   final bool? cacheWidth;
-  final bool forceSeamlessVideoTransition;
 
   static Color? reduceLuxColor = Pref.reduceLuxColor;
   static bool reduce = false;
@@ -51,13 +48,6 @@ class NetworkImgLayer extends StatelessWidget {
       Widget child = _buildImage(context, isEmote: isEmote, isAvatar: isAvatar);
       if (isAvatar) {
         child = ClipOval(child: child);
-      } else if ((!isEmote || forceSeamlessVideoTransition) &&
-          Pref.seamlessVideoTransition) {
-        child = SeamlessVideoTransitionSource(
-          cover: src!,
-          borderRadius: isEmote ? BorderRadius.zero : borderRadius,
-          child: child,
-        );
       } else if (!isEmote) {
         child = ClipRRect(borderRadius: borderRadius, child: child);
       }

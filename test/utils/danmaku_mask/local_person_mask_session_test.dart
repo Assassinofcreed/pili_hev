@@ -5,28 +5,36 @@ import 'package:PiliPlus/utils/danmaku_mask/local_person_mask_session.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Map<dynamic, dynamic> mask(int id, String mode, {bool empty = false}) => {
+Map<dynamic, dynamic> mask(
+  int id,
+  String mode, {
+  bool empty = false,
+  bool emptyFlag = false,
+}) => {
   'requestId': id,
   'mode': mode,
-  'width': 640,
-  'height': 360,
+  'width': 384,
+  'height': 216,
   if (mode == 'person') ...{
     'maskWidth': 3,
     'maskHeight': 1,
-    'rgba': Uint8List.fromList([
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      empty ? 0 : 128,
-      0,
-      0,
-      0,
-      empty ? 0 : 255,
-    ]),
+    if (emptyFlag) 'empty': true,
+    'rgba': emptyFlag
+        ? Uint8List(0)
+        : Uint8List.fromList([
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            empty ? 0 : 128,
+            0,
+            0,
+            0,
+            empty ? 0 : 255,
+          ]),
   } else
     'boxes': [
       [.3, .2, .7, .6],
@@ -42,15 +50,16 @@ void main() {
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
   testWidgets(
-    'native protocol carries only handle and returns raw feathered mask',
+    'native protocol carries handle and maxDimension and returns raw feathered mask',
     (tester) async {
       messenger.setMockMethodCallHandler(channel, (call) async {
         if (call.method != 'infer') return null;
         expect(
           call.arguments.keys,
-          unorderedEquals(['handle', 'requestId', 'mode']),
+          unorderedEquals(['handle', 'requestId', 'mode', 'maxDimension']),
         );
         expect(call.arguments['handle'], '42');
+        expect(call.arguments['maxDimension'], 384);
         return mask(call.arguments['requestId'] as int, 'person');
       });
       final session = LocalPersonMaskSession(
@@ -73,6 +82,7 @@ void main() {
       }
     },
   );
+
   testWidgets('single flight discards an old result after seek', (
     tester,
   ) async {
@@ -81,7 +91,7 @@ void main() {
     final session = LocalPersonMaskSession(
       playerHandle: () => 42,
       collectTimings: false,
-      infer: (_, id, mode) {
+      infer: (_, id, mode, _) {
         calls++;
         return pending.future;
       },
@@ -97,7 +107,8 @@ void main() {
     });
     session.dispose();
   });
-  testWidgets('person engine starts at most six requests per second', (
+
+  testWidgets('person engine starts at most twenty requests per second at tier 0', (
     tester,
   ) async {
     var now = 0, calls = 0;
@@ -105,7 +116,7 @@ void main() {
       playerHandle: () => 42,
       collectTimings: false,
       nowMs: () => now,
-      infer: (_, id, mode) async {
+      infer: (_, id, mode, _) async {
         calls++;
         return mask(id, mode);
       },
@@ -113,10 +124,10 @@ void main() {
     try {
       await tester.runAsync(() async {
         await session.update();
-        now = 166;
+        now = 49;
         await session.update();
         expect(calls, 1);
-        now = 167;
+        now = 50;
         await session.update();
         expect(calls, 2);
       });
@@ -124,25 +135,65 @@ void main() {
       session.dispose();
     }
   });
+
+  testWidgets('empty fast-path clears picture without requiring rgba bytes', (
+    tester,
+  ) async {
+    var now = 0, calls = 0;
+    final session = LocalPersonMaskSession(
+      playerHandle: () => 42,
+      collectTimings: false,
+      nowMs: () => now,
+      infer: (_, id, mode, _) async {
+        calls++;
+        return mask(id, mode, emptyFlag: calls > 1);
+      },
+    );
+    try {
+      await tester.runAsync(() async {
+        await session.update();
+        expect(session.picture.value, isNotNull);
+        now = 60;
+        await session.update();
+        expect(session.picture.value, isNull);
+      });
+    } finally {
+      session.dispose();
+    }
+  });
+
   testWidgets(
-    'late results trigger face fallback once without parallel engines',
+    'transient timeout preserves fresh mask while repeated timeouts trigger face fallback',
     (tester) async {
-      var now = 0, notifications = 0;
+      var now = 0, notifications = 0, calls = 0;
       final modes = <String>[];
       final session = LocalPersonMaskSession(
         playerHandle: () => 42,
         collectTimings: false,
         nowMs: () => now,
         onFallback: () => notifications++,
-        infer: (_, id, mode) async {
+        infer: (_, id, mode, _) async {
+          calls++;
           modes.add(mode);
-          if (mode == 'person') now += 251;
+          if (calls == 1) return mask(id, mode); // warm up
+          if (mode == 'person') now += 360; // exceed 350ms steady timeout
           return mask(id, mode);
         },
       );
       try {
         await tester.runAsync(() async {
-          for (var i = 0; i < 3; i++) {
+          // 1st call succeeds and sets a fresh picture at t=0
+          await session.update();
+          final initial = session.picture.value;
+          expect(initial, isNotNull);
+
+          // 2nd call times out at t=410 (<= 450ms grace) -> keeps fresh mask without flicker
+          now = 50;
+          await session.update();
+          expect(session.picture.value, same(initial));
+
+          // 4 more timeouts -> 5 consecutive failures -> face fallback
+          for (var i = 0; i < 4; i++) {
             now += 1000;
             await session.update();
           }
@@ -151,18 +202,15 @@ void main() {
           now += 1000;
           await session.update();
           expect(session.picture.value, isNotNull);
-          expect(modes, ['person', 'person', 'person', 'face']);
-          session.invalidate();
-          now += 1000;
-          await session.update();
+          expect(modes.last, 'face');
           expect(notifications, 1);
-          expect(session.mode, 'face');
         });
       } finally {
         session.dispose();
       }
     },
   );
+
   testWidgets(
     'pause preserves mask while rejecting pending frame and empty result clears it',
     (tester) async {
@@ -173,7 +221,7 @@ void main() {
         playerHandle: () => 42,
         collectTimings: false,
         nowMs: () => now,
-        infer: (_, id, mode) {
+        infer: (_, id, mode, _) {
           calls++;
           return calls == 2
               ? pending.future
@@ -184,13 +232,13 @@ void main() {
         await tester.runAsync(() async {
           await session.update();
           final image = session.picture.value;
-          now = 167;
+          now = 60;
           final request = session.update();
           session.invalidate(preservePicture: true);
           pending.complete(mask(2, 'person', empty: true));
           await request;
           expect(session.picture.value, same(image));
-          now = 334;
+          now = 120;
           await session.update();
           expect(session.picture.value, isNull);
         });
@@ -199,6 +247,31 @@ void main() {
       }
     },
   );
+
+  testWidgets('stale native results during seek do not trigger face fallback', (
+    tester,
+  ) async {
+    var now = 0;
+    final session = LocalPersonMaskSession(
+      playerHandle: () => 42,
+      collectTimings: false,
+      nowMs: () => now,
+      infer: (_, id, mode, _) async => {'stale': true},
+    );
+    try {
+      await tester.runAsync(() async {
+        for (var i = 0; i < 8; i++) {
+          now += 60;
+          await session.update();
+        }
+        expect(session.mode, 'person');
+        expect(session.performance.faceFallback, isFalse);
+      });
+    } finally {
+      session.dispose();
+    }
+  });
+
   testWidgets('dispose drops late result and malformed packets fail open', (
     tester,
   ) async {
@@ -206,7 +279,7 @@ void main() {
     final session = LocalPersonMaskSession(
       playerHandle: () => 42,
       collectTimings: false,
-      infer: (_, id, mode) => pending.future,
+      infer: (_, id, mode, _) => pending.future,
     );
     await tester.runAsync(() async {
       final request = session.update();
@@ -217,7 +290,7 @@ void main() {
     final invalid = LocalPersonMaskSession(
       playerHandle: () => 42,
       collectTimings: false,
-      infer: (_, id, mode) async => {...mask(id, mode), 'rgba': Uint8List(1)},
+      infer: (_, id, mode, _) async => {...mask(id, mode), 'rgba': Uint8List(1)},
     );
     await tester.runAsync(invalid.update);
     expect(invalid.picture.value, isNull);

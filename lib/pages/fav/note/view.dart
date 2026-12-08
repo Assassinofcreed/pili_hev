@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/pages/fav/note/child_view.dart';
 import 'package:PiliPlus/pages/fav/note/controller.dart';
 import 'package:PiliPlus/pages/fav/main_tab_controller.dart';
@@ -49,13 +50,17 @@ class _FavNotePageState extends State<FavNotePage>
   Widget build(BuildContext context) {
     super.build(context);
     final theme = Theme.of(context);
+    final parentInsets = MainChromeInsets.of(context);
+    final topInset = PiliGlass.enabled ? parentInsets.top : 0.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: TabBar(
+        Padding(
+          padding: EdgeInsets.only(top: topInset),
+          child: Row(
+            children: [
+              Expanded(
+                child: TabBar(
                 overlayColor: const WidgetStatePropertyAll(Colors.transparent),
                 splashFactory: NoSplash.splashFactory,
                 isScrollable: true,
@@ -130,21 +135,25 @@ class _FavNotePageState extends State<FavNotePage>
             // ),
             // const SizedBox(width: 12),
           ],
+          ),
         ),
         Expanded(
-          child: TabBarView(
-            controller: _tabController,
-            physics: const NeverScrollableScrollPhysics(),
-            children: [
-              FavNoteChildPage(
-                isPublish: false,
-                controllerScope: widget.controllerScope,
-              ),
-              FavNoteChildPage(
-                isPublish: true,
-                controllerScope: widget.controllerScope,
-              ),
-            ],
+          child: MainChromeInsets(
+            insets: parentInsets.copyWith(top: 0),
+            child: TabBarView(
+              controller: _tabController,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                FavNoteChildPage(
+                  isPublish: false,
+                  controllerScope: widget.controllerScope,
+                ),
+                FavNoteChildPage(
+                  isPublish: true,
+                  controllerScope: widget.controllerScope,
+                ),
+              ],
+            ),
           ),
         ),
       ],

@@ -576,9 +576,12 @@ class RefreshIndicatorState extends State<RefreshIndicator>
       );
     }
 
+    final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
+    final topChromeInset = useRootOverlay ? MainChromeInsets.of(context).top : 0.0;
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final shouldShow = PiliGlass.enabled && _status != null;
+      final shouldShow = PiliGlass.enabled && _status != null && isCurrentRoute;
       if (shouldShow && !_overlayController.isShowing) {
         _overlayController.show();
       } else if (!shouldShow && _overlayController.isShowing) {
@@ -595,7 +598,7 @@ class RefreshIndicatorState extends State<RefreshIndicator>
         builder: (context, child) {
           final scaleSize = kIndicatorSize * _scaleFactor.value;
           final effectiveDisplacement =
-              widget.indicatorDisplacement ?? displacement;
+              widget.indicatorDisplacement ?? (topChromeInset + displacement);
           final dy =
               (kIndicatorSize + effectiveDisplacement) * _positionFactor.value -
               kIndicatorSize +

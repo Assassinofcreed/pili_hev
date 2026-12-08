@@ -1,6 +1,7 @@
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/gesture/tap_gesture_recognizer.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/seamless_video_transition.dart';
 import 'package:PiliPlus/common/widgets/sponsor_block_label.dart';
 import 'package:PiliPlus/common/widgets/selection_text.dart';
 import 'package:PiliPlus/http/dynamics.dart';
@@ -43,20 +44,25 @@ Widget? addWidget(
             ),
             child: Row(
               children: [
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    NetworkImgLayer(
-                      width: 120,
-                      height: 75,
-                      src: ugc.cover,
-                    ),
-                    SponsorBlockCoverBadge(
-                      bvid: IdUtils.bvRegex
-                          .firstMatch(ugc.jumpUrl ?? '')
-                          ?.group(0),
-                    ),
-                  ],
+                SeamlessVideoCardSource(
+                  cover: ugc.cover,
+                  borderRadius: Style.mdRadius,
+                  mode: SeamlessTransitionMode.coverToPlayer,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      NetworkImgLayer(
+                        width: 120,
+                        height: 75,
+                        src: ugc.cover,
+                      ),
+                      SponsorBlockCoverBadge(
+                        bvid: IdUtils.bvRegex
+                            .firstMatch(ugc.jumpUrl ?? '')
+                            ?.group(0),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(

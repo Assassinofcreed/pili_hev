@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:PiliPlus/utils/danmaku_mask/local_face_mask_session.dart';
+import 'package:PiliPlus/utils/danmaku_mask/local_mask_frame_monitor.dart';
 import 'package:PiliPlus/utils/danmaku_mask/local_mask_performance.dart';
 import 'package:PiliPlus/utils/danmaku_mask/local_mask_session.dart';
-import 'package:PiliPlus/utils/danmaku_mask/local_mask_frame_monitor.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -12,9 +12,10 @@ typedef NativeMaskInfer = Future<Map<dynamic, dynamic>?> Function(
   int handle,
   int requestId,
   String mode,
+  int maxDimension,
 );
 
-/// Native Bitmap -> inference -> small mask. Video pixels never cross Dart.
+/// Native Bitmap -> RVM/face inference -> compact alpha mask. Video pixels never cross Dart.
 class LocalPersonMaskSession implements LocalMaskSession {
   LocalPersonMaskSession({
     required this.playerHandle,
@@ -49,7 +50,11 @@ class LocalPersonMaskSession implements LocalMaskSession {
       _nextMs = 0,
       _pictureAt = 0,
       _nextReport = 0;
-  bool _busy = false, _disposed = false, _active = false, _notified = false;
+  bool _busy = false,
+      _disposed = false,
+      _active = false,
+      _notified = false,
+      _warmedUp = false;
   int get _now => nowMs?.call() ?? _clock.elapsedMilliseconds;
   String get mode => performance.faceFallback ? 'face' : 'person';
 
@@ -57,10 +62,12 @@ class LocalPersonMaskSession implements LocalMaskSession {
     int handle,
     int requestId,
     String mode,
+    int maxDimension,
   ) => _channel.invokeMapMethod<dynamic, dynamic>('infer', {
     'handle': handle.toString(),
     'requestId': requestId,
     'mode': mode,
+    'maxDimension': maxDimension,
   });
 
   void _report(String stage, Map<String, Object?> fields) {
@@ -86,6 +93,7 @@ class LocalPersonMaskSession implements LocalMaskSession {
     _report('performance-change', {
       ...performance.lastWindow,
       'fps': performance.fps,
+      'maxDimension': performance.maxDimension,
     });
     if (!performance.faceFallback || _notified) return;
     _notified = true;
@@ -97,8 +105,8 @@ class LocalPersonMaskSession implements LocalMaskSession {
   @override
   Future<void> update() async {
     if (_disposed) return;
-    if (picture.value != null &&
-        _now - _pictureAt > (mode == 'person' ? 500 : 800)) {
+    final staleExpiryMs = mode == 'person' ? 450 : 800;
+    if (picture.value != null && _now - _pictureAt > staleExpiryMs) {
       _replace(null);
     }
     if (_busy || _now < _nextMs) return;
@@ -108,7 +116,9 @@ class LocalPersonMaskSession implements LocalMaskSession {
     final generation = _generation;
     final request = ++_request;
     final requestedMode = mode;
+    final requestedMaxDim = performance.maxDimension;
     final started = _now;
+    final timeoutMs = _warmedUp ? 350 : 2500;
     _nextMs = started + performance.intervalMs;
     ui.Image? image;
     try {
@@ -116,14 +126,17 @@ class LocalPersonMaskSession implements LocalMaskSession {
         handle,
         request,
         requestedMode,
-      ).timeout(const Duration(milliseconds: 250));
+        requestedMaxDim,
+      ).timeout(Duration(milliseconds: timeoutMs));
       if (_disposed || generation != _generation) return;
-      if (_now - started > 250) {
-        throw TimeoutException('Mask result older than 250 ms');
+      if (_now - started > timeoutMs) {
+        throw TimeoutException('Mask result older than $timeoutMs ms');
+      }
+      if (result != null && result['stale'] == true) {
+        return;
       }
       if (result == null ||
           result['requestId'] != request ||
-          result['stale'] == true ||
           result['mode'] != requestedMode) {
         throw const FormatException('Stale or mismatched native mask result');
       }
@@ -138,36 +151,38 @@ class LocalPersonMaskSession implements LocalMaskSession {
       }
       final displayStarted = _now;
       if (requestedMode == 'person') {
-        final w = result['maskWidth'],
-            h = result['maskHeight'],
-            rgba = result['rgba'];
-        if (w is! int ||
-            h is! int ||
-            w < 1 ||
-            w > 1024 ||
-            h < 1 ||
-            h > 1024 ||
-            rgba is! Uint8List ||
-            rgba.length != w * h * 4) {
-          throw const FormatException('Invalid raw person mask');
-        }
-        var foreground = false;
-        for (var i = 3; i < rgba.length; i += 4) {
-          if (rgba[i] != 0) {
-            foreground = true;
-            break;
+        if (result['empty'] != true) {
+          final w = result['maskWidth'],
+              h = result['maskHeight'],
+              rgba = result['rgba'];
+          if (w is! int ||
+              h is! int ||
+              w < 1 ||
+              w > 1024 ||
+              h < 1 ||
+              h > 1024 ||
+              rgba is! Uint8List ||
+              rgba.length != w * h * 4) {
+            throw const FormatException('Invalid raw person mask');
           }
-        }
-        if (foreground) {
-          final ready = Completer<ui.Image>();
-          ui.decodeImageFromPixels(
-            rgba,
-            w,
-            h,
-            ui.PixelFormat.rgba8888,
-            ready.complete,
-          );
-          image = await ready.future;
+          var foreground = false;
+          for (var i = 3; i < rgba.length; i += 4) {
+            if (rgba[i] != 0) {
+              foreground = true;
+              break;
+            }
+          }
+          if (foreground) {
+            final ready = Completer<ui.Image>();
+            ui.decodeImageFromPixels(
+              rgba,
+              w,
+              h,
+              ui.PixelFormat.rgba8888,
+              ready.complete,
+            );
+            image = await ready.future;
+          }
         }
       } else {
         final boxes = <ui.Rect>[];
@@ -190,9 +205,10 @@ class LocalPersonMaskSession implements LocalMaskSession {
         }
       }
       if (_disposed || generation != _generation) return;
-      if (_now - started > 250) {
-        throw TimeoutException('Mask upload older than 250 ms');
+      if (_now - started > timeoutMs) {
+        throw TimeoutException('Mask upload older than $timeoutMs ms');
       }
+      _warmedUp = true;
       final previousWindow = performance.lastWindow;
       final changed = performance.addResult(_now, _now - started);
       if (!identical(previousWindow, performance.lastWindow)) {
@@ -215,6 +231,9 @@ class LocalPersonMaskSession implements LocalMaskSession {
           'displayMs': _now - displayStarted,
           'elapsedMs': _now - started,
           'surfaceGeneration': result['surfaceGeneration'],
+          'sceneCut': result['sceneCut'],
+          'motionLevel': result['motionLevel'],
+          'maxDimension': requestedMaxDim,
           'fps': performance.fps,
         });
         _nextReport = _now + 1000;
@@ -224,7 +243,14 @@ class LocalPersonMaskSession implements LocalMaskSession {
       if (error is PlatformException && error.code == 'busy') {
         _nextMs = _now + performance.intervalMs;
       } else {
-        _replace(null);
+        // Avoid flicker on a single transient timeout while the previous mask is still fresh.
+        final keepFreshOnTimeout =
+            error is TimeoutException &&
+            picture.value != null &&
+            _now - _pictureAt <= staleExpiryMs;
+        if (!keepFreshOnTimeout) {
+          _replace(null);
+        }
         if (error is TimeoutException ||
             error is FormatException ||
             error is PlatformException &&

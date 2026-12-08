@@ -780,7 +780,7 @@ vec3 sampleBackground(vec2 refractedPx, float caShift) {
 
 vec3 applySaturation(vec3 color, float saturation) {
     float luminance = dot(color, vec3(0.299, 0.587, 0.114));
-    return mix(vec3(luminance), color, saturation);
+    return clamp(mix(vec3(luminance), color, saturation), 0.0, 1.0);
 }
 
 vec4 finalSample(vec2 refractedPx, float shapeMask, float caShift,

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:PiliPlus/common/widgets/appbar/appbar.dart';
 import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
@@ -171,10 +172,11 @@ class _DownloadPageState extends State<DownloadPage>
           }
         },
         child: SimpleScaffold(
+          extendBodyBehindAppBar: PiliGlass.enabled,
           appBar: MultiSelectAppBarWidget(
             ctr: _controller,
             actions: [updateBtn()],
-            child: AppBar(
+            child: PiliGlassAppBar(
               title: const Text('离线缓存'),
               actions: [
                 IconButton(
@@ -201,10 +203,21 @@ class _DownloadPageState extends State<DownloadPage>
               ],
             ),
           ),
-          body: Padding(
-            padding: EdgeInsets.only(left: padding.left, right: padding.right),
-            child: CustomScrollView(
-              slivers: [
+          body: MainChromeInsets(
+            insets: MainChromeInsets.merge(
+              MainChromeInsets.of(context),
+              EdgeInsets.only(
+                top: PiliGlass.enabled ? PiliGlass.appBarClearance(context) : 0,
+              ),
+            ),
+            child: Padding(
+              padding: EdgeInsets.only(left: padding.left, right: padding.right),
+              child: CustomScrollView(
+                slivers: [
+                  if (PiliGlass.enabled)
+                    SliverToBoxAdapter(
+                      child: SizedBox(height: PiliGlass.appBarClearance(context)),
+                    ),
                 Obx(() {
                   final entry =
                       downloadService.waitDownloadQueue.firstWhereOrNull(
@@ -333,7 +346,8 @@ class _DownloadPageState extends State<DownloadPage>
             ),
           ),
         ),
-      );
+      ),
+    );
     });
   }
 }

@@ -97,7 +97,23 @@ abstract final class ThemeUtils {
       ),
       popupMenuTheme: PopupMenuThemeData(
         surfaceTintColor: isDark ? colorScheme.surfaceContainerHighest : null,
+        shape: PiliGlass.enabled
+            ? const RoundedRectangleBorder(
+                borderRadius: BorderRadius.all(Radius.circular(20)),
+              )
+            : null,
       ),
+      menuTheme: PiliGlass.enabled
+          ? const MenuThemeData(
+              style: MenuStyle(
+                shape: WidgetStatePropertyAll(
+                  RoundedRectangleBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(20)),
+                  ),
+                ),
+              ),
+            )
+          : null,
       cardTheme: CardThemeData(
         elevation: 1,
         margin: EdgeInsets.zero,
@@ -168,8 +184,13 @@ abstract final class ThemeUtils {
       pageTransitionsTheme: PageTransitionsTheme(
         builders: {
           TargetPlatform.android: Pref.enablePredictiveBack
-              ? const PredictiveBackPageTransitionsBuilder()
-              : const ZoomPageTransitionsBuilder(),
+              ? PredictiveBackPageTransitionsBuilder(
+                  allowSnapshotting: !PiliGlass.enabled,
+                )
+              : ZoomPageTransitionsBuilder(
+                  allowSnapshotting: !PiliGlass.enabled,
+                  allowEnterRouteSnapshotting: !PiliGlass.enabled,
+                ),
         },
       ),
     );

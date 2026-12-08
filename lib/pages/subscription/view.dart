@@ -1,4 +1,5 @@
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
@@ -22,19 +23,32 @@ class _SubPageState extends State<SubPage> with GridMixin {
 
   @override
   Widget build(BuildContext context) {
+    final useLiquidGlass = PiliGlass.enabled;
+    final topClearance = useLiquidGlass
+        ? PiliGlass.appBarClearance(context)
+        : 0.0;
     return SimpleScaffold(
-      appBar: AppBar(title: const Text('我的订阅')),
-      body: refreshIndicator(
-        onRefresh: _subController.onRefresh,
-        child: CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            ViewSliverSafeArea(
-              sliver: Obx(
-                () => _buildBody(_subController.loadingState.value),
+      extendBodyBehindAppBar: useLiquidGlass,
+      appBar: const PiliGlassAppBar(title: Text('我的订阅')),
+      body: MainChromeInsets(
+        insets: MainChromeInsets.merge(
+          MainChromeInsets.of(context),
+          EdgeInsets.only(top: topClearance),
+        ),
+        child: refreshIndicator(
+          onRefresh: _subController.onRefresh,
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              if (topClearance > 0)
+                SliverToBoxAdapter(child: SizedBox(height: topClearance)),
+              ViewSliverSafeArea(
+                sliver: Obx(
+                  () => _buildBody(_subController.loadingState.value),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

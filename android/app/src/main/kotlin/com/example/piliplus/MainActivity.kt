@@ -12,10 +12,10 @@ class MainActivity : AudioServiceActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         if (!flutterEngine.plugins.has(LocalFaceMaskPlugin::class.java)) {
-            flutterEngine.plugins.add(LocalFaceMaskPlugin { handle, callback ->
+            flutterEngine.plugins.add(LocalFaceMaskPlugin { handle, maxDimension, callback ->
                 val video = flutterEngine.plugins.get(MediaKitVideoPlugin::class.java) as? MediaKitVideoPlugin
                 if (video == null) callback.error("Video plugin is not ready")
-                else video.captureVideoFrame(handle, callback)
+                else video.captureVideoFrame(handle, maxDimension, callback)
             })
         }
     }
