@@ -1,34 +1,29 @@
-<div align="center">
-    <img width="200" height="200" src="assets/images/logo/logo.png" alt="PiliPlus logo">
-    <h1>PiliPlus</h1>
-</div>
+# pili_hev · A custom build of PiliPlus
 
-<div align="center">
+[中文](README.md) · English
 
-[中文](README.md) | English
+This fork of [PiliPlus 2.2.1](https://github.com/bggRGjQaUbCoE/PiliPlus/commit/217fb54f51f6764176319bbdedab2a7522d75401) is a third-party Bilibili client focused on Android phones and tablets.
 
-![GitHub repo size](https://img.shields.io/github/repo-size/bggRGjQaUbCoE/PiliPlus)
-![GitHub Repo stars](https://img.shields.io/github/stars/bggRGjQaUbCoE/PiliPlus)
-![GitHub all releases](https://img.shields.io/github/downloads/bggRGjQaUbCoE/PiliPlus/total)
+## Changes in this fork
 
-</div>
+- **Interface and navigation** — Liquid Glass effects, customizable home tabs and shortcuts.
+- **Playback** — A smooth transition from the video thumbnail to the player, with fixes for landscape playback and scroll position when returning to the feed.
+- **Danmaku** — Masking helps keep the subject visible, and similar comments can be merged.
+- **Mobile SponsorBlock** — Choose how to skip segments by category and configure a service mirror.
 
-<div align="center">
-    <p>A third-party Bilibili client built with Flutter</p>
+## Build for Android
 
-<img src="assets/screenshots/510shots_so.png" width="32%" alt="PiliPlus mobile screenshot" />
-<img src="assets/screenshots/174shots_so.png" width="32%" alt="PiliPlus mobile screenshot" />
-<img src="assets/screenshots/850shots_so.png" width="32%" alt="PiliPlus mobile screenshot" />
-<br/>
-<img src="assets/screenshots/main_screen.png" width="96%" alt="PiliPlus desktop screenshot" />
-<br/>
-</div>
+Set up Flutter, the Android SDK and signing credentials. Run the following command in PowerShell from the repository root.
 
-<br/>
+```powershell
+.\tool\build_liquid_android.ps1
+```
 
-## Download
+The [build script](tool/build_liquid_android.ps1) enables Liquid Glass and verifies the signature. [Upstream releases](https://github.com/bggRGjQaUbCoE/PiliPlus/releases) contain the original app without these customizations.
 
-Download a build from [Releases](https://github.com/bggRGjQaUbCoE/PiliPlus/releases), or clone the repository and build it locally.
+## Credits
+
+Thanks to [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus) and its contributors. This fork retains the [GPL-3.0 license](LICENSE). The upstream disclaimer and acknowledgements follow.
 
 ## Disclaimer
 
@@ -48,13 +43,3 @@ Thank you for using PiliPlus.
 - [media-kit](https://github.com/media-kit/media-kit)
 - [dio](https://pub.dev/packages/dio)
 - And others
-
-## Star History
-
-<a href="https://star-history.dera.page/#bggRGjQaUbCoE/PiliPlus&Date">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://star-history.dera.page/svg?repos=bggRGjQaUbCoE/PiliPlus&type=Date&theme=dark" />
-   <source media="(prefers-color-scheme: light)" srcset="https://star-history.dera.page/svg?repos=bggRGjQaUbCoE/PiliPlus&type=Date" />
-   <img alt="Star History Chart" src="https://star-history.dera.page/svg?repos=bggRGjQaUbCoE/PiliPlus&type=Date" />
- </picture>
-</a>
