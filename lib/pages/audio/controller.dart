@@ -239,13 +239,19 @@ class AudioController extends GetxController
     }
   }
 
+  @override
+  String? get uploaderId =>
+      audioItem.value?.owner.mid.toString() ??
+      _videoDetailController?.uploaderId;
   Future<void>? onSeek(Duration duration) {
+    manualBlockSeek(duration);
     _updatePlaybackState(position: duration);
     return player?.seek(duration);
   }
 
   void _updateCurrItem(DetailItem item) {
     audioItem.value = item;
+    refreshUploader();
     hasLike.value = item.stat.hasLike_7;
     coinNum.value = item.stat.hasCoin_8 ? 2 : 0;
     hasFav.value = item.stat.hasFav;
@@ -385,6 +391,7 @@ class AudioController extends GetxController
       Media(url, start: _start, extras: audioFilterExtras(volume)),
       play: false,
     );
+    if (isUgc && enableSponsorBlock) await initSkip();
     await onPlay();
     _start = null;
   }
@@ -816,13 +823,22 @@ class AudioController extends GetxController
   BlockConfigMixin get blockConfig => this;
 
   @override
+  bool get hasBlockCards => true;
+
+  @override
+  Widget buildItem(Object item, Animation<double> animation) => FadeTransition(
+    opacity: animation,
+    child: Align(alignment: Alignment.centerLeft, child: skipCard(item)),
+  );
+
+  @override
   int get currPosInMilliseconds => player?.state.position.inMilliseconds ?? 0;
 
   @override
   int? get timeLength => player?.state.duration.inMilliseconds ?? 0;
 
   @override
-  Future<void>? seekTo(Duration duration) => onSeek(duration);
+  Future<void>? seekTo(Duration duration) => player?.seek(duration);
 
   @override
   bool get autoPlay => true;
@@ -849,6 +865,7 @@ class AudioController extends GetxController
     _subscriptions?.forEach((e) => e.cancel());
     _subscriptions?.clear();
     _subscriptions = null;
+    cancelBlockListener();
     player?.dispose();
     player = null;
     animController.dispose();

@@ -2,6 +2,8 @@
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/seamless_video_transition.dart';
+import 'package:PiliPlus/common/widgets/sponsor_block_label.dart';
 import 'package:PiliPlus/common/widgets/svg/play_icon.dart';
 import 'package:PiliPlus/models/common/badge_type.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
@@ -46,7 +48,11 @@ Widget videoSeasonWidget(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (video.cover case final cover?)
-          Stack(
+          SeamlessVideoCardSource(
+            cover: cover,
+            borderRadius: Style.mdRadius,
+            mode: SeamlessTransitionMode.coverToPlayer,
+            child: Stack(
             clipBehavior: Clip.none,
             children: [
               LayoutBuilder(
@@ -57,6 +63,11 @@ Widget videoSeasonWidget(
                   quality: 40,
                 ),
               ),
+              if (item.type == 'DYNAMIC_TYPE_AV')
+                SponsorBlockCoverBadge(
+                  bvid: video.bvid,
+                  aid: video.aid,
+                ),
               if (video.badge?.text case final badge?)
                 PBadge(
                   text: badge,
@@ -119,6 +130,7 @@ Widget videoSeasonWidget(
                 ),
               ),
             ],
+            ),
           ),
         if (video.title case final title?)
           Text(

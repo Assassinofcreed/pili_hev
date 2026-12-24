@@ -1,13 +1,20 @@
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/pages/fav/pgc/child_view.dart';
 import 'package:PiliPlus/pages/fav/pgc/controller.dart';
+import 'package:PiliPlus/pages/fav/main_tab_controller.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 class FavPgcPage extends StatefulWidget {
-  const FavPgcPage({super.key, required this.type});
+  const FavPgcPage({
+    super.key,
+    required this.type,
+    required this.controllerScope,
+  });
 
   final int type;
+  final Object controllerScope;
 
   @override
   State<FavPgcPage> createState() => _FavPgcPageState();
@@ -17,6 +24,15 @@ class _FavPgcPageState extends State<FavPgcPage>
     with AutomaticKeepAliveClientMixin, SingleTickerProviderStateMixin {
   late final TabController _tabController;
 
+  void _syncMainTab() {
+    if (Get.isRegistered<FavMainTabController>()) {
+      Get.find<FavMainTabController>().selectPgcTab(
+        widget.type,
+        _tabController.index,
+      );
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -24,7 +40,8 @@ class _FavPgcPageState extends State<FavPgcPage>
       length: 3,
       vsync: this,
       initialIndex: 1,
-    );
+    )..addListener(_syncMainTab);
+    _syncMainTab();
   }
 
   @override
@@ -32,7 +49,9 @@ class _FavPgcPageState extends State<FavPgcPage>
 
   @override
   void dispose() {
-    _tabController.dispose();
+    _tabController
+      ..removeListener(_syncMainTab)
+      ..dispose();
     super.dispose();
   }
 
@@ -40,13 +59,17 @@ class _FavPgcPageState extends State<FavPgcPage>
   Widget build(BuildContext context) {
     super.build(context);
     final theme = Theme.of(context);
+    final parentInsets = MainChromeInsets.of(context);
+    final topInset = PiliGlass.enabled ? parentInsets.top : 0.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: TabBar(
+        Padding(
+          padding: EdgeInsets.only(top: topInset),
+          child: Row(
+            children: [
+              Expanded(
+                child: TabBar(
                 overlayColor: const WidgetStatePropertyAll(Colors.transparent),
                 splashFactory: NoSplash.splashFactory,
                 isScrollable: true,
@@ -80,8 +103,22 @@ class _FavPgcPageState extends State<FavPgcPage>
                   try {
                     if (!_tabController.indexIsChanging) {
                       Get.find<FavPgcController>(
-                        tag: '${widget.type}${index + 1}',
+                        tag: FavPgcController.tagFor(
+                          widget.controllerScope,
+                          widget.type,
+                          index + 1,
+                        ),
                       ).scrollController.animToTop();
+                    } else {
+                      try {
+                        Get.find<FavPgcController>(
+                          tag: FavPgcController.tagFor(
+                            widget.controllerScope,
+                            widget.type,
+                            _tabController.previousIndex + 1,
+                          ),
+                        ).onDisable();
+                      } catch (_) {}
                     }
                   } catch (_) {}
                 },
@@ -99,16 +136,21 @@ class _FavPgcPageState extends State<FavPgcPage>
             // ),
             // const SizedBox(width: 12),
           ],
+          ),
         ),
         Expanded(
-          child: TabBarView(
-            controller: _tabController,
-            physics: const NeverScrollableScrollPhysics(),
-            children: List.generate(
-              3,
-              (index) => FavPgcChildPage(
-                type: widget.type,
-                followStatus: index + 1,
+          child: MainChromeInsets(
+            insets: parentInsets.copyWith(top: 0),
+            child: TabBarView(
+              controller: _tabController,
+              physics: const NeverScrollableScrollPhysics(),
+              children: List.generate(
+                3,
+                (index) => FavPgcChildPage(
+                  type: widget.type,
+                  followStatus: index + 1,
+                  controllerScope: widget.controllerScope,
+                ),
               ),
             ),
           ),

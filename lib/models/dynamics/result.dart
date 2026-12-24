@@ -47,10 +47,24 @@ class DynamicsDataModel {
 
   static bool antiGoodsDyn = Pref.antiGoodsDyn;
 
+  static bool _isUpowerExclusive(DynamicItemModel item) {
+    final major = item.modules.moduleDynamic?.major;
+    final badge = switch (major?.type) {
+      'MAJOR_TYPE_ARCHIVE' => major?.archive?.badge,
+      'MAJOR_TYPE_UGC_SEASON' => major?.ugcSeason?.badge,
+      'MAJOR_TYPE_PGC' => major?.pgc?.badge,
+      'MAJOR_TYPE_COURSES' => major?.courses?.badge,
+      _ => null,
+    };
+    return badge?.text == '充电专属' ||
+        (item.orig != null && _isUpowerExclusive(item.orig!));
+  }
+
   DynamicsDataModel.fromJson(
     Map<String, dynamic> json, {
     DynamicsTabType type = DynamicsTabType.all,
     Set<int>? tempBannedList,
+    bool filterUpowerExclusive = false,
   }) {
     hasMore = json['has_more'];
 
@@ -61,6 +75,9 @@ class DynamicsDataModel {
           type != DynamicsTabType.up && tempBannedList?.isNotEmpty == true;
       for (final e in list) {
         DynamicItemModel item = DynamicItemModel.fromJson(e);
+        if (filterUpowerExclusive && _isUpowerExclusive(item)) {
+          continue;
+        }
         if (antiGoodsDyn &&
             (item.orig?.modules.moduleDynamic?.additional?.type ==
                     'ADDITIONAL_TYPE_GOODS' ||

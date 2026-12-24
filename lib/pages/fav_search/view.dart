@@ -22,11 +22,19 @@ class _FavSearchPageState
     extends
         CommonSearchPageState<FavSearchPage, FavDetailData, FavDetailItemModel>
     with GridMixin {
+  late final String _controllerTag = Utils.generateRandomString(8);
+
   @override
-  final FavSearchController controller = Get.put(
+  late final FavSearchController controller = Get.put(
     FavSearchController(),
-    tag: Utils.generateRandomString(8),
+    tag: _controllerTag,
   );
+
+  @override
+  void dispose() {
+    Get.delete<FavSearchController>(tag: _controllerTag);
+    super.dispose();
+  }
 
   @override
   List<Widget>? get multiSelectActions {

@@ -1,5 +1,6 @@
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/dialog/simple_dialog_option.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/loading_widget.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show tabBarView;
@@ -60,13 +61,29 @@ class _FollowPageState extends State<FollowPage>
   @override
   Widget build(BuildContext context) {
     final padding = MediaQuery.viewPaddingOf(context);
+    final useLiquidGlass = PiliGlass.enabled;
+    final topClearance = useLiquidGlass
+        ? PiliGlass.appBarClearance(context)
+        : 0.0;
     return SimpleScaffold(
+      extendBodyBehindAppBar: useLiquidGlass,
       appBar: _buildAppBar,
-      body: _followController.isOwner
-          ? fabAnimWrapper(
-              child: Obx(() => _buildBody(_followController.followState.value)),
-            )
-          : _childPage(),
+      body: MainChromeInsets(
+        insets: MainChromeInsets.merge(
+          MainChromeInsets.of(context),
+          EdgeInsets.only(top: topClearance),
+        ),
+        child: Padding(
+          padding: EdgeInsets.only(top: topClearance),
+          child: _followController.isOwner
+              ? fabAnimWrapper(
+                  child: Obx(
+                    () => _buildBody(_followController.followState.value),
+                  ),
+                )
+              : _childPage(),
+        ),
+      ),
       fab: _followController.isOwner
           ? SlideTransition(
               position: fabAnimation,
@@ -88,7 +105,7 @@ class _FollowPageState extends State<FollowPage>
     );
   }
 
-  PreferredSizeWidget get _buildAppBar => AppBar(
+  PreferredSizeWidget get _buildAppBar => PiliGlassAppBar(
     title: _followController.isOwner
         ? const Text('我的关注')
         : Obx(() {

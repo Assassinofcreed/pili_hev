@@ -18,6 +18,7 @@ import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/app_sign.dart';
 import 'package:PiliPlus/utils/global_data.dart';
+import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/wbi_sign.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -58,6 +59,7 @@ abstract final class UserHttp {
   // 稍后再看
   static Future<LoadingState<LaterData>> seeYouLater({
     required int page,
+    int? pageSize,
     int viewed = 0,
     String keyword = '',
     bool asc = false,
@@ -67,7 +69,7 @@ abstract final class UserHttp {
       Api.seeYouLater,
       queryParameters: await WbiSign.makSign({
         'pn': page,
-        'ps': ps,
+        'ps': pageSize ?? ps,
         'viewed': viewed,
         'key': keyword,
         'asc': asc,
@@ -79,6 +81,37 @@ abstract final class UserHttp {
       return Success(LaterData.fromJson(res.data['data']));
     } else {
       return Error(res.data['message']);
+    }
+  }
+
+  // 按视频 ID 查询，包含已观看和影视分集；不能只检查列表第一页。
+  static Future<LoadingState<bool>> queryLaterStatus({
+    required String bvid,
+    bool Function()? isCurrent,
+  }) async {
+    final seen = <int>{};
+    final aid = IdUtils.bv2av(bvid);
+    for (int page = 1; ; page++) {
+      if (isCurrent?.call() == false) return const Error(null);
+      final result = await seeYouLater(page: page, pageSize: 100);
+      if (result case Success(:final response)) {
+        final items = response.list ?? const [];
+        if (items.any((item) => item.aid == aid || item.bvid == bvid)) {
+          return const Success(true);
+        }
+        final previousCount = seen.length;
+        seen.addAll(items.map((item) => item.aid).whereType<int>());
+        final count = response.count;
+        if (count != null && seen.length >= count) {
+          return const Success(false);
+        }
+        // 不完整或重复的分页结果不能当作“未加入”。
+        if (seen.length == previousCount || count == null) {
+          return const Error('稍后再看状态查询未完成');
+        }
+      } else {
+        return Error(result.toString());
+      }
     }
   }
 
@@ -193,9 +226,21 @@ abstract final class UserHttp {
 
   // 移除已观看
   static Future<LoadingState<void>> toViewDel({required Object aids}) async {
+    final parsedAids = <int>{};
+    for (final value in aids.toString().split(',')) {
+      final aid = int.tryParse(value.trim());
+      if (aid == null || aid <= 0) {
+        return const Error('视频 ID 无效');
+      }
+      parsedAids.add(aid);
+    }
+    if (parsedAids.isEmpty) {
+      return const Error('视频 ID 无效');
+    }
+
     final Map<String, dynamic> params = {
       'csrf': Accounts.main.csrf,
-      'resources': aids,
+      'resources': parsedAids.join(','),
     };
     final res = await Request().post(
       Api.toViewDel,
@@ -203,11 +248,9 @@ abstract final class UserHttp {
       options: Options(contentType: Headers.formUrlEncodedContentType),
     );
     if (res.data['code'] == 0) {
-      SmartDialog.showToast('yeah！成功移除');
       return const Success(null);
     } else {
-      SmartDialog.showToast(res.data['message'].toString());
-      return const Error(null);
+      return Error(res.data['message'].toString());
     }
   }
 

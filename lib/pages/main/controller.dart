@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'dart:math' as math;
 
+import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/grpc/dyn.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -10,7 +10,9 @@ import 'package:PiliPlus/models/common/home_tab_type.dart';
 import 'package:PiliPlus/models/common/msg/msg_unread_type.dart';
 import 'package:PiliPlus/models/common/nav_bar_config.dart';
 import 'package:PiliPlus/pages/dynamics/controller.dart';
+import 'package:PiliPlus/pages/fav/main_tab_controller.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
+import 'package:PiliPlus/pages/main/main_tab_action_controller.dart';
 import 'package:PiliPlus/pages/mine/view.dart';
 import 'package:PiliPlus/services/account_service.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
@@ -21,7 +23,6 @@ import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/update.dart';
 import 'package:collection/collection.dart';
-import 'package:easy_debounce/easy_throttle.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -50,6 +51,8 @@ class MainController extends GetxController
 
   late bool hasHome = false;
   late final homeController = Get.putOrFind(HomeController.new);
+  final favMainTabController = Get.put(FavMainTabController());
+  final mainTabActionController = Get.put(MainTabActionController());
 
   late final disableLikeMsg = Pref.disableLikeMsg;
   late DynamicBadgeMode msgBadgeMode = Pref.msgBadgeMode;
@@ -62,17 +65,17 @@ class MainController extends GetxController
   final useSideBar = Pref.useSideBar;
   final hideSideBarLabel = Pref.hideSideBarLabel;
   final mainTabBarView = Pref.mainTabBarView;
+  final horizontalScreen = Pref.horizontalScreen;
   late final optTabletNav = Pref.optTabletNav;
 
   late bool directExitOnBack = Pref.directExitOnBack;
 
   static const _period = 5 * 60 * 1000;
-  late int _lastSelectTime = 0;
 
   @override
   void onInit() {
     super.onInit();
-    if (Pref.autoUpdate) {
+    if (!BuildConfig.liquidEdition && Pref.autoUpdate) {
       Update.checkUpdate();
     }
 
@@ -229,15 +232,20 @@ class MainController extends GetxController
         (GStorage.setting.get(SettingBoxKey.navBarSort) as List?)?.fromCast();
     late final List<NavigationBarType> navigationBars;
     if (navBarSort == null || navBarSort.isEmpty) {
-      navigationBars = NavigationBarType.values;
+      navigationBars = NavigationBarType.defaultValues;
     } else {
-      navigationBars = navBarSort
-          .map(NavigationBarType.values.elementAt)
+      final configuredBars = navBarSort
+          .where((i) => i >= 0 && i < NavigationBarType.values.length)
+          .map((i) => NavigationBarType.values[i])
           .toList();
+      navigationBars = configuredBars.isEmpty
+          ? NavigationBarType.defaultValues
+          : configuredBars;
     }
     this.navigationBars = navigationBars;
     final defPage = Pref.defaultHomePage;
-    selectedIndex.value = math.max(0, navigationBars.indexOf(defPage));
+    final defaultIndex = navigationBars.indexOf(defPage);
+    selectedIndex.value = defaultIndex == -1 ? 0 : defaultIndex;
   }
 
   void checkDefaultSearch([bool shouldCheck = false]) {
@@ -293,6 +301,7 @@ class MainController extends GetxController
 
     final currentNav = navigationBars[value];
     if (value != selectedIndex.value) {
+      mainTabActionController.cancelPending();
       selectedIndex.value = value;
       if (mainTabBarView) {
         controller.animateTo(value);
@@ -304,28 +313,66 @@ class MainController extends GetxController
         checkUnread();
       } else if (currentNav == NavigationBarType.dynamics) {
         setDynCount();
+      } else if (currentNav == NavigationBarType.fav ||
+          currentNav == NavigationBarType.toView ||
+          currentNav == NavigationBarType.history) {
+        _dispatchMainTabAction(currentNav, .refresh);
       }
     } else {
-      int now = DateTime.now().millisecondsSinceEpoch;
-      if (now - _lastSelectTime < 500) {
-        EasyThrottle.throttle(
-          'topOrRefresh',
-          const Duration(milliseconds: 500),
-          () => switch (currentNav) {
-            .home => homeController.showRefresh(),
-            .dynamics => dynamicController.showRefresh(),
-            .mine => null,
-          },
-        );
-      } else {
-        if (currentNav == NavigationBarType.home) {
-          homeController.toTopOrRefresh();
-        } else if (currentNav == NavigationBarType.dynamics) {
-          dynamicController.toTopOrRefresh();
-        }
+      if (currentNav == NavigationBarType.home) {
+        homeController.animateToTop();
+        unawaited(homeController.showRefresh());
+      } else if (currentNav == NavigationBarType.dynamics) {
+        dynamicController.animateToTop();
+        unawaited(dynamicController.showRefresh());
+      } else if (currentNav == NavigationBarType.fav ||
+          currentNav == NavigationBarType.toView ||
+          currentNav == NavigationBarType.history) {
+        _dispatchMainTabAction(currentNav, .scrollToTop);
+        _dispatchMainTabAction(currentNav, .refresh);
       }
-      _lastSelectTime = now;
     }
+  }
+
+  void _dispatchMainTabAction(
+    NavigationBarType type,
+    MainTabAction action,
+  ) {
+    void dispatch() {
+      if (navigationBars[selectedIndex.value] == type) {
+        mainTabActionController.dispatch(
+          type: type,
+          action: action,
+          isCurrent: () => navigationBars[selectedIndex.value] == type,
+        );
+      }
+    }
+
+    if (action == MainTabAction.scrollToTop) {
+      dispatch();
+      return;
+    }
+
+    if (!mainTabBarView) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => dispatch());
+      WidgetsBinding.instance.ensureVisualUpdate();
+      return;
+    }
+
+    final tabController = controller as TabController;
+    if (!tabController.indexIsChanging) {
+      dispatch();
+      return;
+    }
+
+    void listener() {
+      if (!tabController.indexIsChanging) {
+        tabController.removeListener(listener);
+        dispatch();
+      }
+    }
+
+    tabController.addListener(listener);
   }
 
   void setSearchBar() {
@@ -346,6 +393,9 @@ class MainController extends GetxController
 
   @override
   void onClose() {
+    Get.delete<MainTabActionController>();
+    // ignore: cascade_invocations
+    Get.delete<FavMainTabController>();
     barOffset?.close();
     controller.dispose();
     super.onClose();

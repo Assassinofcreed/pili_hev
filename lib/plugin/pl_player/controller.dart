@@ -1180,7 +1180,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   /// 跳转至指定位置
-  Future<void> seekTo(Duration position) async {
+  void Function(Duration)? onBlockSeek;
+  Future<void> seekTo(Duration position, {bool fromBlock = false}) async {
+    if (!fromBlock) onBlockSeek?.call(position);
     if (_playerCount == 0) return;
 
     _heartDuration = position.inSeconds;

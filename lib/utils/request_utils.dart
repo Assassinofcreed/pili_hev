@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert' show jsonEncode;
 import 'dart:math';
 
@@ -193,6 +194,7 @@ abstract final class RequestUtils {
                   Get.back();
                   final result = await showModalBottomSheet<Set<int>>(
                     context: context,
+                    useMaterialUISurface: true,
                     useSafeArea: true,
                     isScrollControlled: true,
                     constraints: BoxConstraints(
@@ -430,34 +432,54 @@ abstract final class RequestUtils {
     }
   }
 
-  static void onCopyOrMove<T extends MultiSelectData>({
+  static Future<void> onCopyOrMove<T extends MultiSelectData>({
     required BuildContext context,
     required bool isCopy,
     required CommonMultiSelectMixin<T> ctr,
     required dynamic mediaId,
     required dynamic mid,
-  }) {
-    FavHttp.allFavFolders(mid).then((res) {
+    bool Function()? onOperationStart,
+    bool Function(List<T> selected)? onSnapshotValid,
+    Future<String?> Function(List<T> selected)? onSuccess,
+    void Function()? onOperationEnd,
+  }) async {
+    final selectedSnapshot = ctr.allChecked.toList(growable: false);
+    if (selectedSnapshot.isEmpty) return;
+
+    var operationStarted = false;
+    var loadingShown = false;
+    Completer<void>? callbackCompletion;
+    if (onOperationStart != null) {
+      if (!onOperationStart()) return;
+      operationStarted = true;
+    }
+
+    try {
+      final foldersResult = await FavHttp.allFavFolders(mid);
       if (!context.mounted) return;
-      if (res case Success(:final response)) {
-        final list = response.list;
-        if (list == null || list.isEmpty) return;
-        int? checkedId;
-        showDialog(
-          context: context,
-          builder: (context) {
-            return AlertDialog(
+      if (!foldersResult.isSuccess) {
+        await foldersResult.toast();
+        return;
+      }
+      final folders = foldersResult.data.list;
+      if (folders == null || folders.isEmpty) return;
+
+      int? checkedId;
+      var submitting = false;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (dialogContext, setState) => PopScope(
+            canPop: !submitting,
+            child: AlertDialog(
               title: Text('${isCopy ? '复制' : '移动'}到'),
               contentPadding: const EdgeInsets.only(top: 5),
               content: SingleChildScrollView(
                 child: RadioGroup(
-                  onChanged: (value) {
-                    checkedId = value;
-                    (context as Element).markNeedsBuild();
-                  },
+                  onChanged: (value) => setState(() => checkedId = value),
                   groupValue: checkedId,
                   child: Column(
-                    children: list.map((item) {
+                    children: folders.map((item) {
                       return RadioListTile<int>(
                         dense: true,
                         title: Text(item.title),
@@ -469,70 +491,156 @@ abstract final class RequestUtils {
               ),
               actions: [
                 TextButton(
-                  onPressed: Get.back,
+                  onPressed: submitting
+                      ? null
+                      : () => Navigator.of(dialogContext).pop(),
                   child: Text(
                     '取消',
                     style: TextStyle(
-                      color: Theme.of(context).colorScheme.outline,
+                      color: Theme.of(dialogContext).colorScheme.outline,
                     ),
                   ),
                 ),
                 TextButton(
-                  onPressed: () {
-                    if (checkedId != null) {
-                      final isFav = ctr is BaseFavController;
-                      final removeList = isFav
-                          ? ctr.allChecked.toList().reversed.toSet()
-                          : ctr.allChecked.toSet();
-                      SmartDialog.showLoading();
-                      FavHttp.copyOrMoveFav(
-                        isCopy: isCopy,
-                        isFav: isFav,
-                        srcMediaId: mediaId,
-                        tarMediaId: checkedId,
-                        resources: removeList
-                            .map(
-                              (e) => switch (e) {
-                                LaterItemModel _ => e.aid,
-                                FavDetailItemModel _ => '${e.id}:${e.type}',
-                                _ => throw UnsupportedError(e.toString()),
-                              },
-                            )
-                            .join(','),
-                        mid: isCopy ? mid : null,
-                      ).then((res) {
-                        if (res.isSuccess) {
-                          ctr.handleSelect(checked: false);
-                          if (!isCopy) {
-                            ctr.loadingState
-                              ..value.data!.removeWhere(removeList.contains)
-                              ..refresh();
-                            if (isFav) {
-                              (ctr as BaseFavController).updateCount?.call(
-                                removeList.length,
+                  onPressed: checkedId == null || submitting
+                      ? null
+                      : () async {
+                          final targetMediaId = checkedId!;
+                          final selected = onOperationStart == null
+                              ? ctr.allChecked.toList(growable: false)
+                              : selectedSnapshot;
+                          if (selected.isEmpty) return;
+                          if (onSnapshotValid?.call(selected) == false) {
+                            SmartDialog.showToast(
+                              '列表或选择已变化，请重新选择',
+                            );
+                            return;
+                          }
+
+                          setState(() => submitting = true);
+                          SmartDialog.showLoading();
+                          loadingShown = true;
+                          try {
+                            final isFav = ctr is BaseFavController;
+                            final removeList = isFav
+                                ? selected.reversed.toSet()
+                                : selected.toSet();
+                            final result = await FavHttp.copyOrMoveFav(
+                              isCopy: isCopy,
+                              isFav: isFav,
+                              srcMediaId: mediaId,
+                              tarMediaId: targetMediaId,
+                              resources: removeList
+                                  .map(
+                                    (item) => switch (item) {
+                                      LaterItemModel _ => item.aid,
+                                      FavDetailItemModel _ =>
+                                        '${item.id}:${item.type}',
+                                      _ => throw UnsupportedError(
+                                        item.toString(),
+                                      ),
+                                    },
+                                  )
+                                  .join(','),
+                              mid: isCopy ? mid : null,
+                            );
+                            if (!result.isSuccess) {
+                              SmartDialog.dismiss();
+                              loadingShown = false;
+                              await result.toast();
+                              if (dialogContext.mounted) {
+                                setState(() => submitting = false);
+                              }
+                              return;
+                            }
+
+                            SmartDialog.dismiss();
+                            loadingShown = false;
+                            if (onSuccess == null) {
+                              ctr.handleSelect(checked: false);
+                              if (!isCopy) {
+                                ctr.loadingState
+                                  ..value.data!.removeWhere(
+                                    removeList.contains,
+                                  )
+                                  ..refresh();
+                                if (isFav) {
+                                  (ctr as BaseFavController).updateCount?.call(
+                                    removeList.length,
+                                  );
+                                }
+                              }
+                              SmartDialog.showToast(
+                                '${isCopy ? '复制' : '移动'}成功',
                               );
+                              if (dialogContext.mounted) {
+                                Navigator.of(dialogContext).pop();
+                              }
+                              return;
+                            }
+
+                            final completion = Completer<void>();
+                            callbackCompletion = completion;
+                            if (dialogContext.mounted) {
+                              Navigator.of(dialogContext).pop();
+                            }
+                            try {
+                              final refreshError = await onSuccess(selected);
+                              SmartDialog.showToast(
+                                '${isCopy ? '复制' : '移动'}成功',
+                              );
+                              if (refreshError != null) {
+                                SmartDialog.showToast(
+                                  refreshError == '列表同步尚未完成'
+                                      ? '${isCopy ? '复制' : '移动'}成功，列表同步尚未完成'
+                                      : '${isCopy ? '复制' : '移动'}成功，但列表刷新失败：$refreshError',
+                                );
+                              }
+                            } catch (error) {
+                              SmartDialog.showToast(
+                                '${isCopy ? '复制' : '移动'}成功，但列表刷新失败：$error',
+                              );
+                            } finally {
+                              if (!completion.isCompleted) {
+                                completion.complete();
+                              }
+                            }
+                          } catch (error) {
+                            if (loadingShown) {
+                              SmartDialog.dismiss();
+                              loadingShown = false;
+                            }
+                            SmartDialog.showToast(
+                              '${isCopy ? '复制' : '移动'}失败：$error',
+                            );
+                            if (dialogContext.mounted) {
+                              setState(() => submitting = false);
+                            }
+                          } finally {
+                            if (loadingShown) {
+                              SmartDialog.dismiss();
+                              loadingShown = false;
                             }
                           }
-                          SmartDialog.dismiss();
-                          SmartDialog.showToast('${isCopy ? '复制' : '移动'}成功');
-                          Get.back();
-                        } else {
-                          SmartDialog.dismiss();
-                          res.toast();
-                        }
-                      });
-                    }
-                  },
+                        },
                   child: const Text('确认'),
                 ),
               ],
-            );
-          },
-        );
-      } else {
-        res.toast();
+            ),
+          ),
+        ),
+      );
+      await callbackCompletion?.future;
+    } catch (error) {
+      if (loadingShown) {
+        SmartDialog.dismiss();
+        loadingShown = false;
       }
-    });
+      SmartDialog.showToast('${isCopy ? '复制' : '移动'}失败：$error');
+    } finally {
+      if (loadingShown) SmartDialog.dismiss();
+      if (operationStarted) onOperationEnd?.call();
+    }
   }
 
   static Future<void> validate(

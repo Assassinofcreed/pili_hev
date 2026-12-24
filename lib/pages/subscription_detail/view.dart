@@ -136,6 +136,16 @@ class _SubDetailPageState extends State<SubDetailPage>
     if (controller.heroTag != null) {
       cover = Hero(
         tag: controller.heroTag!,
+        flightShuttleBuilder:
+            (
+              flightContext,
+              animation,
+              flightDirection,
+              fromHeroContext,
+              toHeroContext,
+            ) => flightDirection == HeroFlightDirection.push
+            ? fromHeroContext.widget
+            : toHeroContext.widget,
         child: cover,
       );
     }

@@ -12,6 +12,7 @@ import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:material_ui/material_ui.dart';
 
 const kFullScreenSCWidth = 255.0;
@@ -100,8 +101,13 @@ class _FullScreenScState extends State<FullScreenSc> {
 
   @override
   Widget build(BuildContext context) {
+    final useLiquidGlass = PiliGlass.enabled;
+    final topClearance = useLiquidGlass
+        ? PiliGlass.appBarClearance(context)
+        : 0.0;
     return SimpleScaffold(
-      appBar: AppBar(
+      extendBodyBehindAppBar: useLiquidGlass,
+      appBar: PiliGlassAppBar(
         title: Row(
           children: [
             const Text('全屏 SuperChat 设置'),
@@ -119,6 +125,7 @@ class _FullScreenScState extends State<FullScreenSc> {
       ),
       body: SafeArea(
         top: false,
+        minimum: EdgeInsets.only(top: topClearance),
         child: SliderTheme(
           data: SliderTheme.of(context).copyWith(
             trackHeight: 10,

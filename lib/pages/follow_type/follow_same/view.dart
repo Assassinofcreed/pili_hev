@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/pages/follow_type/follow_same/controller.dart';
 import 'package:PiliPlus/pages/follow_type/view.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
@@ -32,7 +33,7 @@ class _FollowSamePageState extends FollowTypePageState<FollowSamePage> {
   );
 
   @override
-  PreferredSizeWidget get appBar => AppBar(
+  PreferredSizeWidget get appBar => PiliGlassAppBar(
     title: Obx(
       () {
         final name = controller.name.value;

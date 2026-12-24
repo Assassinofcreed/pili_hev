@@ -3,6 +3,7 @@ import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/sliver/sliver_floating_header.dart';
 import 'package:PiliPlus/grpc/bilibili/main/community/reply/v1.pb.dart'
@@ -23,11 +24,15 @@ class VideoReplyPanel extends StatefulWidget {
     this.replyLevel = 1,
     required this.heroTag,
     required this.isNested,
+    this.useLiquidGlass = false,
+    this.topInset = 0,
   });
 
   final int replyLevel;
   final String heroTag;
   final bool isNested;
+  final bool useLiquidGlass;
+  final double topInset;
 
   @override
   State<VideoReplyPanel> createState() => _VideoReplyPanelState();
@@ -69,6 +74,7 @@ class _VideoReplyPanelState extends State<VideoReplyPanel>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final playbackTopInset = PiliGlass.enabled ? widget.topInset : 0.0;
     return fabAnimWrapper(
       child: refreshIndicator(
         onRefresh: controller.onRefresh,
@@ -81,36 +87,40 @@ class _VideoReplyPanelState extends State<VideoReplyPanel>
             slivers: [
               SliverFloatingHeaderWidget(
                 backgroundColor: colorScheme.surface,
+                paintClipStart: playbackTopInset,
                 child: Padding(
-                  padding: const .fromLTRB(12, 2.5, 6, 2.5),
-                  child: Obx(() {
-                    final sortType = controller.sortType.value;
-                    return Row(
-                      mainAxisAlignment: .spaceBetween,
-                      children: [
-                        Text(
-                          sortType.desc,
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                        TextButton.icon(
-                          style: Style.buttonStyle,
-                          onPressed: controller.queryBySort,
-                          icon: Icon(
-                            Icons.sort,
-                            size: 16,
-                            color: colorScheme.secondary,
+                  padding: EdgeInsets.only(top: playbackTopInset),
+                  child: Padding(
+                    padding: const .fromLTRB(12, 2.5, 6, 2.5),
+                    child: Obx(() {
+                      final sortType = controller.sortType.value;
+                      return Row(
+                        mainAxisAlignment: .spaceBetween,
+                        children: [
+                          Text(
+                            sortType.desc,
+                            style: const TextStyle(fontSize: 13),
                           ),
-                          label: Text(
-                            sortType.descShort,
-                            style: TextStyle(
-                              fontSize: 13,
+                          TextButton.icon(
+                            style: Style.buttonStyle,
+                            onPressed: controller.queryBySort,
+                            icon: Icon(
+                              Icons.sort,
+                              size: 16,
                               color: colorScheme.secondary,
                             ),
+                            label: Text(
+                              sortType.descShort,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: colorScheme.secondary,
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
-                    );
-                  }),
+                        ],
+                      );
+                    }),
+                  ),
                 ),
               ),
               Obx(() => _buildBody(controller.loadingState.value)),
@@ -123,8 +133,9 @@ class _VideoReplyPanelState extends State<VideoReplyPanel>
                 right: kFloatingActionButtonMargin,
                 bottom: kFloatingActionButtonMargin + padding.bottom,
               ),
-              child: FloatingActionButton(
+              child: PiliGlassFloatingActionButton(
                 heroTag: null,
+                useLiquidGlass: widget.useLiquidGlass,
                 onPressed: () {
                   feedBack();
                   controller.onReply(

@@ -5,6 +5,7 @@ import 'package:PiliPlus/common/widgets/button/more_btn.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/loading_widget.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show tabBarView;
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
@@ -55,6 +56,7 @@ class _PgcPageState extends State<PgcPage> with AutomaticKeepAliveClientMixin {
   Widget build(BuildContext context) {
     super.build(context);
     final ThemeData theme = Theme.of(context);
+    final chrome = MainChromeInsets.of(context);
     return refreshIndicator(
       key: controller.refreshKey,
       onRefresh: controller.onRefresh,
@@ -62,6 +64,8 @@ class _PgcPageState extends State<PgcPage> with AutomaticKeepAliveClientMixin {
         controller: controller.scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
+          if (chrome.top > 0)
+            SliverToBoxAdapter(child: SizedBox(height: chrome.top)),
           _buildFollow(theme),
           if (controller.showPgcTimeline)
             SliverToBoxAdapter(
@@ -74,7 +78,7 @@ class _PgcPageState extends State<PgcPage> with AutomaticKeepAliveClientMixin {
                 ),
               ),
             ),
-          ..._buildRcmd(theme),
+          ..._buildRcmd(theme, chrome.bottom),
         ],
       ),
     );
@@ -206,13 +210,13 @@ class _PgcPageState extends State<PgcPage> with AutomaticKeepAliveClientMixin {
     ),
   };
 
-  List<Widget> _buildRcmd(ThemeData theme) => [
+  List<Widget> _buildRcmd(ThemeData theme, double bottomInset) => [
     _buildRcmdTitle(theme),
     SliverPadding(
-      padding: const EdgeInsets.only(
+      padding: EdgeInsets.only(
         left: Style.safeSpace,
         right: Style.safeSpace,
-        bottom: 100,
+        bottom: max(100, bottomInset),
       ),
       sliver: Obx(
         () => _buildRcmdBody(controller.loadingState.value),

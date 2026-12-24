@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/sliver/sliver_floating_header.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_h.dart';
 import 'package:PiliPlus/models/common/search/video_search_type.dart';
@@ -55,10 +56,12 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
 
   @override
   Widget buildHeader() {
+    final topInset = PiliGlass.enabled ? MainChromeInsets.of(context).top : 0.0;
     return SliverFloatingHeaderWidget(
       backgroundColor: colorScheme.surface,
+      paintClipStart: topInset,
       child: Padding(
-        padding: const .fromLTRB(12, 0, 12, 4),
+        padding: EdgeInsets.fromLTRB(12, topInset, 12, 4),
         child: Row(
           children: [
             Expanded(

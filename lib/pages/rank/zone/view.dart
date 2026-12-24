@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_h.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -38,6 +41,7 @@ class _ZonePageState extends State<ZonePage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final chrome = MainChromeInsets.of(context);
     return refreshIndicator(
       key: controller.refreshKey,
       onRefresh: controller.onRefresh,
@@ -46,7 +50,10 @@ class _ZonePageState extends State<ZonePage>
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.only(top: 7, bottom: 100),
+            padding: EdgeInsets.only(
+              top: chrome.top + 7,
+              bottom: math.max(100, chrome.bottom),
+            ),
             sliver: Obx(() => _buildBody(controller.loadingState.value)),
           ),
         ],

@@ -445,6 +445,7 @@ class _PostPanelState extends State<PostPanel>
                         return flag;
                       },
                       itemBuilder: (context) => SegmentType.values
+                          .where((e) => e != SegmentType.aigc)
                           .map(
                             (e) =>
                                 PopupMenuItem(value: e, child: Text(e.title)),

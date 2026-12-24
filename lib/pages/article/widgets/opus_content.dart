@@ -8,6 +8,7 @@ import 'package:PiliPlus/common/widgets/image/cached_network_svg_image.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/image_grid/image_grid_view.dart';
 import 'package:PiliPlus/common/widgets/image_viewer/hero.dart';
+import 'package:PiliPlus/common/widgets/sponsor_block_label.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/models/common/image_preview_type.dart';
 import 'package:PiliPlus/models/dynamics/article_content_model.dart'
@@ -19,6 +20,7 @@ import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
+import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/parse_string.dart';
@@ -507,11 +509,21 @@ class OpusContent extends StatelessWidget {
                   child = Row(
                     spacing: 10,
                     children: [
-                      NetworkImgLayer(
-                        width: 104,
-                        height: 65,
-                        src: ugc.cover,
-                        borderRadius: const .all(.circular(6)),
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          NetworkImgLayer(
+                            width: 104,
+                            height: 65,
+                            src: ugc.cover,
+                            borderRadius: const .all(.circular(6)),
+                          ),
+                          SponsorBlockCoverBadge(
+                            bvid: IdUtils.bvRegex
+                                .firstMatch(ugc.jumpUrl ?? '')
+                                ?.group(0),
+                          ),
+                        ],
                       ),
                       Expanded(
                         child: Column(

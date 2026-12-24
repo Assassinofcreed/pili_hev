@@ -103,7 +103,7 @@ class _AudioPageState extends State<AudioPage> {
         actions: [
           if (_controller.isUgc && _controller.enableSponsorBlock)
             Obx(() {
-              if (_controller.segmentProgressList.isNotEmpty) {
+              if (_controller.hasDetails.value) {
                 return IconButton(
                   tooltip: '片段信息',
                   onPressed: _controller.showSBDetail,
@@ -159,7 +159,7 @@ class _AudioPageState extends State<AudioPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(child: _buildInfo(colorScheme, isPortrait)),
-                  const SizedBox(height: 25),
+                  _skipCards(),
                   _buildProgressBar(colorScheme),
                   _buildDuration(colorScheme),
                   _buildControls(),
@@ -183,7 +183,7 @@ class _AudioPageState extends State<AudioPage> {
                           }
                           return const SizedBox.shrink();
                         }),
-                        const SizedBox(height: 25),
+                        _skipCards(),
                         _buildProgressBar(colorScheme),
                         _buildDuration(colorScheme),
                         _buildControls(),
@@ -196,6 +196,20 @@ class _AudioPageState extends State<AudioPage> {
     );
   }
 
+  Widget _skipCards() => Obx(() {
+    if (!_controller.cardsVisible.value) return const SizedBox(height: 25);
+    return SizedBox(
+      height: 48,
+      child: AnimatedList(
+        key: _controller.listKey,
+        padding: EdgeInsets.zero,
+        initialItemCount: _controller.listData.length,
+        itemBuilder: (_, i, animation) =>
+            _controller.buildItem(_controller.listData[i], animation),
+      ),
+    );
+  });
+
   void _showPlaylist() {
     if (_controller.playlist case final playlist?) {
       final initialScrollOffset = 45.0 * _controller.index!;
@@ -204,6 +218,7 @@ class _AudioPageState extends State<AudioPage> {
       );
       showModalBottomSheet(
         context: context,
+        useMaterialUISurface: true,
         useSafeArea: true,
         isScrollControlled: true,
         constraints: BoxConstraints(
@@ -453,6 +468,7 @@ class _AudioPageState extends State<AudioPage> {
   void _showPlaySettings() {
     showModalBottomSheet(
       context: context,
+      useMaterialUISurface: true,
       useSafeArea: true,
       isScrollControlled: true,
       constraints: BoxConstraints(
@@ -585,6 +601,7 @@ class _AudioPageState extends State<AudioPage> {
   void _showMore() {
     showModalBottomSheet(
       context: context,
+      useMaterialUISurface: true,
       useSafeArea: true,
       isScrollControlled: true,
       constraints: BoxConstraints(
@@ -801,7 +818,7 @@ class _AudioPageState extends State<AudioPage> {
             bottom: 3.5,
             child: Obx(
               () {
-                if (_controller.segmentProgressList.isNotEmpty) {
+                if (_controller.hasDetails.value) {
                   return SegmentProgressBar(
                     height: 5,
                     segments: _controller.segmentProgressList,

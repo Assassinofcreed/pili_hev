@@ -87,7 +87,8 @@ class PgcIntroController extends CommonIntroController {
 
     super.onInit();
 
-    seasonIndex = pgcItem.seasons?.indexWhere((e) => e.seasonId == seasonId) ?? 0;
+    seasonIndex =
+        pgcItem.seasons?.indexWhere((e) => e.seasonId == seasonId) ?? 0;
     _updateEpisodeIndex(cid.value);
 
     _onGetPgcInfo();
@@ -96,6 +97,7 @@ class PgcIntroController extends CommonIntroController {
   void _onGetPgcInfo() {
     if (isPgc) {
       if (isLogin) {
+        queryLaterStatus();
         queryIsFollowed();
         queryPgcLikeCoinFav();
       }
@@ -320,6 +322,7 @@ class PgcIntroController extends CommonIntroController {
       }
 
       hasLater.value = videoDetailCtr.sourceType == SourceType.watchLater;
+      if (isPgc) queryLaterStatus();
       queryOnlineTotal();
       queryVideoIntro(episode as EpisodeItem);
       return true;

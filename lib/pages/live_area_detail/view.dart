@@ -190,6 +190,7 @@ class _LiveAreaDetailPageState extends State<LiveAreaDetailPage> {
   ) {
     showModalBottomSheet(
       context: context,
+      useMaterialUISurface: true,
       useSafeArea: true,
       isScrollControlled: true,
       builder: (_) {

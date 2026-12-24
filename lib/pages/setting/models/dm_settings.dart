@@ -2,6 +2,7 @@ import 'dart:math' show max;
 
 import 'package:PiliPlus/common/widgets/custom_icon.dart';
 import 'package:PiliPlus/pages/setting/models/model.dart';
+import 'package:PiliPlus/pages/setting/pages/danmaku_merge_setting.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/filtering_text.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
@@ -51,6 +52,23 @@ List<SettingsModel> get dmSettings => [
     leading: Icon(Icons.merge),
     setKey: SettingBoxKey.mergeDanmaku,
     defaultVal: false,
+  ),
+  NormalModel(
+    title: '高级合并设置',
+    getSubtitle: () {
+      if (!Pref.mergeDanmaku) return '已关闭';
+      return '已启用，${Pref.mergeDanmakuWindowSeconds}s，'
+          '${Pref.mergeDanmakuCrossMode ? '跨类型' : '同类型'}';
+    },
+    leading: const Icon(Icons.tune),
+    onTap: (context, setState) async {
+      final changed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (context) => const DanmakuMergeSettingPage(),
+        ),
+      );
+      if (changed == true) setState();
+    },
   ),
 ];
 

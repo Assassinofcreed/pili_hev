@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:PiliPlus/common/skeleton/video_card_v.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
 import 'package:PiliPlus/common/style.dart';
@@ -6,6 +8,7 @@ import 'package:PiliPlus/common/widgets/button/more_btn.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/pair.dart';
 import 'package:PiliPlus/common/widgets/sliver/sliver_pinned_header.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -52,6 +55,7 @@ class _LivePageState extends State<LivePage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final chrome = MainChromeInsets.of(context);
     return Container(
       clipBehavior: Clip.hardEdge,
       margin: const EdgeInsets.symmetric(horizontal: Style.safeSpace),
@@ -63,9 +67,18 @@ class _LivePageState extends State<LivePage>
           controller: controller.scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            Obx(() => _buildTop(controller.topState.value)),
-            Obx(() => _buildBody(controller.loadingState.value)),
-            const SliverPadding(padding: .only(bottom: 100)),
+            SliverPadding(
+              padding: EdgeInsets.only(
+                top: chrome.top + Style.cardSpace,
+                bottom: math.max(100, chrome.bottom),
+              ),
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  Obx(() => _buildTop(controller.topState.value)),
+                  Obx(() => _buildBody(controller.loadingState.value)),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -81,6 +94,14 @@ class _LivePageState extends State<LivePage>
 
     final follow = data.first;
     if (follow != null) {
+      if (PiliGlass.enabled) {
+        controller.onTopHeightChanged(0.0);
+        return SliverToBoxAdapter(
+          child: Column(
+            children: [..._buildFollowList(follow), area],
+          ),
+        );
+      }
       return LiveSliverPinnedHeader(
         areaHeight: areaHeight + 16 /* padding */,
         backgroundColor: colorScheme.surface,
@@ -92,6 +113,9 @@ class _LivePageState extends State<LivePage>
     }
 
     controller.onTopHeightChanged(0.0);
+    if (PiliGlass.enabled) {
+      return SliverToBoxAdapter(child: area);
+    }
     return SliverPinnedHeader(
       backgroundColor: colorScheme.surface,
       child: area,
@@ -206,7 +230,43 @@ class _LivePageState extends State<LivePage>
       Success(:final response) => SliverMainAxisGroup(
         slivers: [
           if (controller.newTags case final newTags? when newTags.isNotEmpty)
-            SliverPinnedHeader(
+            if (PiliGlass.enabled)
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  // 8+10+13*textScaler
+                  height: 18.0 + textScaler.scale(13),
+                  child: Obx(() {
+                    final tagIndex = controller.tagIndex.value;
+                    return ListView.separated(
+                      scrollDirection: .horizontal,
+                      padding: const .only(bottom: 8),
+                      separatorBuilder: (_, _) => const SizedBox(width: 12),
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      itemBuilder: (context, index) {
+                        final item = newTags[index];
+                        final isCurr = index == tagIndex;
+                        return SearchText(
+                          height: 1,
+                          fontSize: 13,
+                          padding: const .symmetric(horizontal: 8, vertical: 5),
+                          text: item.name!,
+                          bgColor: isCurr
+                              ? colorScheme.secondaryContainer
+                              : Colors.transparent,
+                          textColor: isCurr
+                              ? colorScheme.onSecondaryContainer
+                              : null,
+                          onTap: (value) =>
+                              controller.onSelectTag(index, item.sortType),
+                        );
+                      },
+                      itemCount: newTags.length,
+                    );
+                  }),
+                ),
+              )
+            else
+              SliverPinnedHeader(
               backgroundColor: colorScheme.surface,
               child: SizedBox(
                 // 8+10+13*textScaler

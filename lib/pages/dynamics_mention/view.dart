@@ -37,6 +37,7 @@ class DynMentionPanel extends StatefulWidget {
   }) {
     return showModalBottomSheet(
       context: Get.context!,
+      useMaterialUISurface: true,
       useSafeArea: true,
       isScrollControlled: true,
       constraints: BoxConstraints(

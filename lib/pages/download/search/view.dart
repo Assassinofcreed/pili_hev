@@ -8,6 +8,7 @@ import 'package:PiliPlus/pages/download/download_action_mixin.dart';
 import 'package:PiliPlus/pages/download/search/controller.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/utils/grid.dart';
+import 'package:PiliPlus/utils/utils.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart'
     hide SliverGridDelegateWithMaxCrossAxisExtent;
@@ -35,14 +36,25 @@ class _DownloadSearchPageState
         GridMixin,
         BaseDownloadActionMixin<DownloadSearchPage, BiliDownloadEntryInfo>,
         CommonDownloadActionMixin<DownloadSearchPage> {
+  late final String _controllerTag = Utils.generateRandomString(8);
+
   @override
-  DownloadSearchController controller = Get.put(DownloadSearchController());
+  late final DownloadSearchController controller = Get.put(
+    DownloadSearchController(),
+    tag: _controllerTag,
+  );
 
   @override
   final downloadService = Get.find<DownloadService>();
 
   @override
   BaseMultiSelectMixin<BiliDownloadEntryInfo> get multiSelectCtr => controller;
+
+  @override
+  void dispose() {
+    Get.delete<DownloadSearchController>(tag: _controllerTag);
+    super.dispose();
+  }
 
   @override
   List<Widget>? get extraActions => [

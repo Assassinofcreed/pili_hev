@@ -17,9 +17,17 @@ import 'package:material_ui/material_ui.dart';
 class HistoryController
     extends MultiSelectController<HistoryData, HistoryItemModel>
     with GetSingleTickerProviderStateMixin {
-  HistoryController(this.type);
+  HistoryController(
+    this.type, {
+    required this.baseCtr,
+    required this.scope,
+  });
 
-  late final baseCtr = Get.put(HistoryBaseController());
+  final HistoryBaseController baseCtr;
+  final Object scope;
+
+  static String tagFor(Object scope, String? type) =>
+      'history:${identityHashCode(scope)}:${type ?? 'all'}';
 
   Account get account => baseCtr.account;
 

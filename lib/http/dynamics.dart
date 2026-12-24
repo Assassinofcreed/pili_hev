@@ -27,6 +27,7 @@ import 'package:PiliPlus/models_new/dynamic/dyn_topic_top/top_details.dart';
 import 'package:PiliPlus/models_new/dynamic/dyn_topic_top/topic_item.dart';
 import 'package:PiliPlus/models_new/followee_votes/vote.dart';
 import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:PiliPlus/utils/wbi_sign.dart';
 import 'package:dio/dio.dart';
@@ -39,34 +40,39 @@ abstract final class DynamicsHttp {
     Set<int>? tempBannedList,
     DynamicsTabType type = .all,
   }) async {
-    Map<String, dynamic> data = {
-      if (type == .up) 'host_mid': hostMid else 'type': type.name,
-      'offset': ?offset,
-      'features': Constants.dynFeatures,
-    };
-    final res = await Request().get(Api.followDynamic, queryParameters: data);
-    final code = res.data['code'];
-    if (code == 0) {
-      try {
-        DynamicsDataModel data = DynamicsDataModel.fromJson(
-          res.data['data'],
-          type: type,
-          tempBannedList: tempBannedList,
-        );
-        if (data.loadNext == true) {
-          return await followDynamic(
+    final filterUpowerExclusive = Pref.hideUpowerExclusiveDyn;
+    final seenOffsets = <String?>{offset};
+    while (true) {
+      final res = await Request().get(
+        Api.followDynamic,
+        queryParameters: {
+          if (type == .up) 'host_mid': hostMid else 'type': type.name,
+          'offset': ?offset,
+          'features': Constants.dynFeatures,
+        },
+      );
+      final code = res.data['code'];
+      if (code == 0) {
+        try {
+          final data = DynamicsDataModel.fromJson(
+            res.data['data'],
             type: type,
-            offset: data.offset,
-            hostMid: hostMid,
             tempBannedList: tempBannedList,
+            filterUpowerExclusive: filterUpowerExclusive,
           );
+          if (data.loadNext != true) {
+            return Success(data);
+          }
+          offset = data.offset;
+          if (offset == null || offset.isEmpty || !seenOffsets.add(offset)) {
+            return const Error('动态分页未推进，请刷新重试');
+          }
+        } catch (e, s) {
+          return Error('$e\n\n$s');
         }
-        return Success(data);
-      } catch (e, s) {
-        return Error('$e\n\n$s');
+      } else {
+        return Error(code == 4101132 ? '没有数据' : res.data['message']);
       }
-    } else {
-      return Error(code == 4101132 ? '没有数据' : res.data['message']);
     }
   }
 

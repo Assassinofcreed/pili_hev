@@ -67,39 +67,39 @@ mixin CommonMultiSelectMixin<T extends MultiSelectData>
   late final RxInt rxCount = 0.obs;
 
   @override
-  int get checkedCount => rxCount.value;
+  int get checkedCount => allChecked.length;
 
   Iterable<T> get allChecked =>
-      loadingState.value.data!.where((v) => v.checked);
+      loadingState.value.dataOrNull?.where((v) => v.checked) ?? const [];
 
   @override
   void onSelect(T item) {
-    List<T> list = loadingState.value.data!;
+    final list = loadingState.value.dataOrNull;
+    if (list == null || !list.contains(item)) return;
+
     item.checked = !item.checked;
-    if (item.checked) {
-      rxCount.value++;
-    } else {
-      rxCount.value--;
-    }
+    final selectedCount = list.where((v) => v.checked).length;
+    rxCount.value = selectedCount;
     loadingState.refresh();
-    if (checkedCount == 0) {
+    allSelected?.value = list.isNotEmpty && selectedCount == list.length;
+    if (selectedCount == 0) {
       enableMultiSelect.value = false;
-    } else {
-      allSelected?.value = checkedCount == list.length;
     }
   }
 
   @override
   void handleSelect({bool checked = false, bool disableSelect = true}) {
-    if (loadingState.value case Success(:final response)) {
-      if (response != null && response.isNotEmpty) {
-        for (final item in response) {
-          item.checked = checked;
-        }
-        loadingState.refresh();
-        rxCount.value = checked ? response.length : 0;
+    final response = loadingState.value.dataOrNull;
+    if (response != null) {
+      for (final item in response) {
+        item.checked = checked;
       }
+      loadingState.refresh();
     }
+    final selectedCount = response?.where((v) => v.checked).length ?? 0;
+    rxCount.value = selectedCount;
+    allSelected?.value =
+        response?.isNotEmpty == true && selectedCount == response!.length;
     if (disableSelect && !checked) {
       enableMultiSelect.value = false;
     }
@@ -109,7 +109,12 @@ mixin CommonMultiSelectMixin<T extends MultiSelectData>
 mixin DeleteItemMixin<R, T extends MultiSelectData>
     on CommonListController<R, T>, CommonMultiSelectMixin<T> {
   Future<void> afterDelete(Set<T> removeList) async {
-    final list = loadingState.value.data!;
+    final list = loadingState.value.dataOrNull;
+    if (list == null) {
+      handleSelect(checked: false);
+      return;
+    }
+
     if (removeList.length == list.length) {
       list.clear();
     } else if (removeList.length == 1) {
@@ -117,14 +122,11 @@ mixin DeleteItemMixin<R, T extends MultiSelectData>
     } else {
       list.removeWhere(removeList.contains);
     }
+    handleSelect(checked: false);
     if (list.isNotEmpty || isEnd) {
       loadingState.refresh();
     } else {
       onReload();
-    }
-    if (enableMultiSelect.value) {
-      rxCount.value = 0;
-      enableMultiSelect.value = false;
     }
   }
 }

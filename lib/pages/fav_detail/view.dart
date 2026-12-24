@@ -37,16 +37,24 @@ class _FavDetailPageState extends State<FavDetailPage>
         PageOrderBtnMixin<FavDetailPage, FavDetailData, FavDetailItemModel> {
   @override
   late final FavDetailController controller;
+  late final String _controllerTag;
   late String mediaId;
 
   @override
   void initState() {
     super.initState();
     mediaId = Get.parameters['mediaId']!;
+    _controllerTag = '${Utils.makeHeroTag(mediaId)}:${identityHashCode(this)}';
     controller = Get.put(
       FavDetailController(),
-      tag: Utils.makeHeroTag(mediaId),
+      tag: _controllerTag,
     );
+  }
+
+  @override
+  void dispose() {
+    Get.delete<FavDetailController>(tag: _controllerTag);
+    super.dispose();
   }
 
   late EdgeInsets padding;
@@ -382,6 +390,16 @@ class _FavDetailPageState extends State<FavDetailPage>
                     children: [
                       Hero(
                         tag: controller.heroTag,
+                        flightShuttleBuilder:
+                            (
+                              flightContext,
+                              animation,
+                              flightDirection,
+                              fromHeroContext,
+                              toHeroContext,
+                            ) => flightDirection == HeroFlightDirection.push
+                            ? fromHeroContext.widget
+                            : toHeroContext.widget,
                         child: NetworkImgLayer(
                           width: 176,
                           height: 110,

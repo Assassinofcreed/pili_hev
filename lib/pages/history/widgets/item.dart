@@ -1,5 +1,7 @@
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/seamless_video_transition.dart';
+import 'package:PiliPlus/common/widgets/sponsor_block_label.dart';
 import 'package:PiliPlus/common/widgets/select_mask.dart';
 import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/http/user.dart';
@@ -60,9 +62,15 @@ class HistoryItem extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  AspectRatio(
-                    aspectRatio: Style.aspectRatio,
-                    child: LayoutBuilder(
+                  SeamlessVideoCardSource(
+                    cover: item.cover?.isNotEmpty == true
+                        ? item.cover
+                        : item.covers?.firstOrNull,
+                    borderRadius: Style.mdRadius,
+                    mode: SeamlessTransitionMode.coverToPlayer,
+                    child: AspectRatio(
+                      aspectRatio: Style.aspectRatio,
+                      child: LayoutBuilder(
                       builder: (context, boxConstraints) {
                         double maxWidth = boxConstraints.maxWidth;
                         double maxHeight = boxConstraints.maxHeight;
@@ -76,6 +84,13 @@ class HistoryItem extends StatelessWidget {
                               width: maxWidth,
                               height: maxHeight,
                             ),
+                            if (business != 'pgc' &&
+                                business != 'live' &&
+                                business != 'cheese')
+                              SponsorBlockCoverBadge(
+                                bvid: item.history.bvid,
+                                aid: item.history.oid,
+                              ),
                             ?item.label,
                             if (hasDuration)
                               ...item.progressIndicator(theme.colorScheme),
@@ -88,6 +103,7 @@ class HistoryItem extends StatelessWidget {
                           ],
                         );
                       },
+                    ),
                     ),
                   ),
                   const SizedBox(width: 10),

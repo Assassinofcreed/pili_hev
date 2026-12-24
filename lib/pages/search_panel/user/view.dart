@@ -1,5 +1,6 @@
 import 'package:PiliPlus/common/skeleton/msg_feed_top.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/sliver/sliver_floating_header.dart';
 import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/pages/search_panel/user/controller.dart';
@@ -47,10 +48,12 @@ class _SearchUserPanelState
 
   @override
   Widget buildHeader() {
+    final topInset = PiliGlass.enabled ? MainChromeInsets.of(context).top : 0.0;
     return SliverFloatingHeaderWidget(
       backgroundColor: colorScheme.surface,
+      paintClipStart: topInset,
       child: Padding(
-        padding: const .fromLTRB(25, 0, 12, 4),
+        padding: EdgeInsets.fromLTRB(25, topInset, 12, 4),
         child: Row(
           children: [
             Obx(

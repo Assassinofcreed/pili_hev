@@ -34,6 +34,7 @@ import 'package:PiliPlus/models_new/video/video_detail/data.dart';
 import 'package:PiliPlus/models_new/video/video_detail/episode.dart' as ugc;
 import 'package:PiliPlus/models_new/video/video_pbp/data.dart';
 import 'package:PiliPlus/models_new/video/video_play_info/subtitle.dart';
+import 'package:PiliPlus/models_new/video/video_play_info/danmaku_mask.dart';
 import 'package:PiliPlus/models_new/video/video_stein_edgeinfo/data.dart';
 import 'package:PiliPlus/pages/audio/view.dart';
 import 'package:PiliPlus/pages/common/publish/publish_route.dart';
@@ -87,6 +88,7 @@ class VideoDetailController extends GetxController
   late String bvid;
   late int aid;
   late final RxInt cid;
+  final Rxn<DanmakuMaskInfo> danmakuMask = Rxn();
   int? epId;
   int? seasonId;
   int? pgcType;
@@ -567,7 +569,18 @@ class VideoDetailController extends GetxController
       (!horizontalScreen && !isPortrait) || plPlayerController.isDesktopPip;
 
   @override
-  late final RxString videoLabel = ''.obs;
+  late final Rxn<SegmentType> videoLabel = Rxn<SegmentType>();
+  @override
+  bool get hasBlockCards => true;
+  @override
+  String? get uploaderId {
+    if (isFileSource) return entry.ownerId?.toString();
+    if (!isUgc || !Get.isRegistered<UgcIntroController>(tag: heroTag)) {
+      return null;
+    }
+    return ugcIntroCtr.videoDetail.value.owner?.mid?.toString();
+  }
+
   @override
   int? get timeLength => data.timeLength;
   @override
@@ -585,7 +598,8 @@ class VideoDetailController extends GetxController
   int get currPosInMilliseconds =>
       defaultST?.inMilliseconds ?? plPlayerController.positionInMilliseconds;
   @override
-  Future<void> seekTo(Duration duration) => plPlayerController.seekTo(duration);
+  Future<void> seekTo(Duration duration) =>
+      plPlayerController.seekTo(duration, fromBlock: true);
 
   @override
   Widget buildItem(Object item, Animation<double> animation) {
@@ -607,33 +621,28 @@ class VideoDetailController extends GetxController
                 onRemoveItem(listData.indexOf(item), item);
               }
             },
-            child: SearchText(
-              bgColor: theme.colorScheme.secondaryContainer.withValues(
-                alpha: 0.8,
-              ),
-              textColor: theme.colorScheme.onSecondaryContainer,
-              padding: const .symmetric(horizontal: 8, vertical: 4),
-              fontSize: 14,
-              text: item is SegmentModel
-                  ? '跳过: ${item.segmentType.shortTitle}'
-                  : '上次看到第${(item as int) + 1}P，点击跳转',
-              onTap: (_) {
-                if (item is int) {
-                  try {
-                    final part = ugcIntroCtr.videoDetail.value.pages![item];
-                    ugcIntroCtr.onChangeEpisode(part);
-                    SmartDialog.showToast('已跳至第${item + 1}P');
-                  } catch (e) {
-                    if (kDebugMode) debugPrint('$e');
-                    SmartDialog.showToast('跳转失败');
-                  }
-                  onRemoveItem(listData.indexOf(item), item);
-                } else if (item is SegmentModel) {
-                  onSkip(item);
-                  onRemoveItem(listData.indexOf(item), item);
-                }
-              },
-            ),
+            child: item is! int
+                ? skipCard(item)
+                : SearchText(
+                    bgColor: theme.colorScheme.secondaryContainer.withValues(
+                      alpha: 0.8,
+                    ),
+                    textColor: theme.colorScheme.onSecondaryContainer,
+                    padding: const .symmetric(horizontal: 8, vertical: 4),
+                    fontSize: 14,
+                    text: '上次看到第${item + 1}P，点击跳转',
+                    onTap: (_) {
+                      try {
+                        final part = ugcIntroCtr.videoDetail.value.pages![item];
+                        ugcIntroCtr.onChangeEpisode(part);
+                        SmartDialog.showToast('已跳至第${item + 1}P');
+                      } catch (e) {
+                        if (kDebugMode) debugPrint('$e');
+                        SmartDialog.showToast('跳转失败');
+                      }
+                      onRemoveItem(listData.indexOf(item), item);
+                    },
+                  ),
           ),
         ),
       ),
@@ -741,7 +750,15 @@ class VideoDetailController extends GetxController
     playerInit();
   }
 
-  Future<void>? initPlayerIfNeeded(bool autoFullScreenFlag) {
+  Future<void>? seamlessPlayerInitGate;
+
+  Future<void> initPlayerIfNeeded(bool autoFullScreenFlag) async {
+    final gate = seamlessPlayerInitGate;
+    if (gate != null) {
+      await gate;
+      seamlessPlayerInitGate = null;
+      if (isClosed) return;
+    }
     if (_autoPlay.value ||
         (plPlayerController.preInitPlayer && !plPlayerController.processing) &&
             (isFileSource
@@ -751,7 +768,6 @@ class VideoDetailController extends GetxController
         autoFullScreenFlag: autoFullScreenFlag && _autoPlay.value,
       );
     }
-    return null;
   }
 
   Future<void> playerInit({
@@ -760,7 +776,7 @@ class VideoDetailController extends GetxController
   }) async {
     Duration? seek = defaultST ?? playedTime;
     if (seek == .zero) seek = null;
-    seek ??= getFirstSegment();
+    cancelBlockListener();
     await plPlayerController.setDataSource(
       isFileSource
           ? FileSource(
@@ -800,6 +816,7 @@ class VideoDetailController extends GetxController
     if (isClosed) return;
 
     if (plPlayerController.enableBlock) {
+      plPlayerController.onBlockSeek = manualBlockSeek;
       initSkip();
     }
 
@@ -1172,6 +1189,7 @@ class VideoDetailController extends GetxController
   late bool continuePlayingPart = Pref.continuePlayingPart;
 
   Future<void> _queryPlayInfo() async {
+    final requestedCid = cid.value;
     vttSubtitles.clear();
     vttSubtitlesIndex.value = 0;
     if (plPlayerController.showViewPoints) {
@@ -1179,11 +1197,20 @@ class VideoDetailController extends GetxController
     }
     final res = await VideoHttp.playInfo(
       bvid: bvid,
-      cid: cid.value,
+      cid: requestedCid,
       seasonId: seasonId,
       epId: epId,
     );
     if (res case Success(:final response)) {
+      if (cid.value == requestedCid) {
+        danmakuMask.value = response.danmakuMask?.cid == requestedCid
+            ? response.danmakuMask
+            : null;
+        debugPrint(
+          '[DanmakuMask] cid=$requestedCid '
+          'metadata=${danmakuMask.value != null}',
+        );
+      }
       // interactive video
       if (isUgc && graphVersion == null) {
         try {
@@ -1291,6 +1318,9 @@ class VideoDetailController extends GetxController
 
   @override
   void onClose() {
+    if (plPlayerController.onBlockSeek == manualBlockSeek) {
+      plPlayerController.onBlockSeek = null;
+    }
     cid.close();
     if (isFileSource) {
       cacheLocalProgress();
@@ -1308,6 +1338,7 @@ class VideoDetailController extends GetxController
   }
 
   void onReset({bool isStein = false}) {
+    danmakuMask.value = null;
     if (isFileSource) {
       cacheLocalProgress();
     }

@@ -1,7 +1,10 @@
+import 'package:PiliPlus/pages/sponsor_block/skip_options.dart';
+
 import 'dart:convert';
 
 import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/constants.dart';
+import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/sponsor_block_api.dart';
@@ -9,16 +12,18 @@ import 'package:PiliPlus/models/common/sponsor_block/post_segment_model.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models_new/sponsor_block/segment_item.dart';
 import 'package:PiliPlus/models_new/sponsor_block/user_info.dart';
+import 'package:PiliPlus/utils/accounts/account.dart' show NoAccount;
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
 
 /// https://github.com/hanydd/BilibiliSponsorBlock/wiki/API
 abstract final class SponsorBlock {
   static String get blockServer => Pref.blockServer;
   static final options = Options(
     followRedirects: true,
+    extra: const {'account': NoAccount()},
     // https://github.com/hanydd/BilibiliSponsorBlock/wiki/API#1-%E5%85%AC%E7%94%A8%E5%8F%82%E6%95%B0
     headers: kDebugMode
         ? null
@@ -35,6 +40,7 @@ abstract final class SponsorBlock {
       400 => '参数错误',
       403 => '被自动审核机制拒绝',
       404 => '未找到数据',
+      405 => '重复投票',
       409 => '重复提交',
       429 => '提交太快（触发速率控制）',
       500 => '服务器无法获取信息',
@@ -53,23 +59,205 @@ abstract final class SponsorBlock {
 
   static String _api(String url) => '$blockServer/api/$url';
 
+  static String? _normalizeServerUrl(String raw) {
+    final trimmed = raw.trim().replaceFirst(RegExp(r'/+$'), '');
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      return null;
+    }
+    return trimmed;
+  }
+
+  static Future<bool> testNode(String server) async {
+    final normalized = _normalizeServerUrl(server);
+    if (normalized == null) return false;
+    try {
+      final readyRes = await Request()
+          .get('$normalized/api/${SponsorBlockApi.ready}', options: options)
+          .timeout(const Duration(seconds: 6));
+      if (readyRes.statusCode == 200) return true;
+    } catch (_) {}
+    try {
+      final res = await Request()
+          .get(
+            '$normalized/api/${SponsorBlockApi.uptimeStatus}',
+            options: options,
+          )
+          .timeout(const Duration(seconds: 6));
+      return res.statusCode == 200 && num.tryParse(res.data.toString()) != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<Response> read(
+    String primary,
+    String path, {
+    Map<String, dynamic>? query,
+  }) async {
+    Response? last;
+    final elapsed=Stopwatch()..start();
+    for (final server in {primary, ...SkipOptions.read().mirrors}) {
+      if(elapsed.elapsedMilliseconds>=14000)break;
+      try {
+        final res = await Request()
+            .get('$server/api/$path', queryParameters: query, options: options)
+            .timeout(const Duration(seconds: 4));
+        last = res;
+        if (res.statusCode == 404 || res.statusCode == 200 && res.data is List) {
+          return res;
+        }
+      } catch (_) {}
+    }
+    return last ??
+        Response(
+          requestOptions: RequestOptions(path: path),
+          statusCode: 503,
+          statusMessage: '服务器连接失败',
+        );
+  }
+
+  static Future<Response> readPost(
+    String primary,
+    String path, {
+    Object? data,
+    Map<String, dynamic>? query,
+  }) async {
+    Response? last;
+    final elapsed = Stopwatch()..start();
+    for (final server in {primary, ...SkipOptions.read().mirrors}) {
+      if (elapsed.elapsedMilliseconds >= 14000) break;
+      try {
+        final res = await Request()
+            .post(
+              '$server/api/$path',
+              data: data,
+              queryParameters: query,
+              options: options,
+            )
+            .timeout(const Duration(seconds: 4));
+        last = res;
+        if (res.statusCode == 200 && res.data is List ||
+            res.statusCode == 404 ||
+            res.statusCode == 405 ||
+            res.statusCode == 501) {
+          return res;
+        }
+      } catch (_) {}
+    }
+    return last ??
+        Response(
+          requestOptions: RequestOptions(path: path),
+          statusCode: 503,
+          statusMessage: '服务器连接失败',
+        );
+  }
+
+  static List<({String url, String? name, bool isPrimary})> parseMirrorNodes(
+    Object? data,
+  ) {
+    final List<Object?>? entries;
+    if (data is List) {
+      entries = data;
+    } else if (data is Map) {
+      if (data['nodes'] is List) {
+        entries = data['nodes'] as List;
+      } else if (data['mirrors'] is List) {
+        entries = data['mirrors'] as List;
+      } else if (data['data'] is Map && (data['data'] as Map)['nodes'] is List) {
+        entries = (data['data'] as Map)['nodes'] as List;
+      } else {
+        return const [];
+      }
+    } else {
+      return const [];
+    }
+
+    final seen = <String, ({String url, String? name, bool isPrimary})>{};
+    for (final entry in entries) {
+      if (entry is! Map) continue;
+      if (entry['online'] == false || entry['ready'] == false) continue;
+      final rawUrl = entry['url'];
+      if (rawUrl is! String) continue;
+      final url = _normalizeServerUrl(rawUrl);
+      if (url == null) continue;
+      final rawRole = entry['type'] ?? entry['role'];
+      final isPrimary = rawRole == 'primary';
+      final rawName = entry['name'];
+      final name = rawName is String && rawName.trim().isNotEmpty
+          ? rawName.trim()
+          : null;
+      final prev = seen[url];
+      if (prev == null) {
+        seen[url] = (url: url, name: name, isPrimary: isPrimary);
+      } else if (!prev.isPrimary && isPrimary) {
+        seen[url] = (url: url, name: prev.name ?? name, isPrimary: true);
+      }
+    }
+
+    final primaries = <({String url, String? name, bool isPrimary})>[];
+    final mirrors = <({String url, String? name, bool isPrimary})>[];
+    for (final node in seen.values) {
+      if (node.isPrimary) {
+        primaries.add(node);
+      } else {
+        mirrors.add(node);
+      }
+    }
+    return [...primaries, ...mirrors];
+  }
+
+  static Future<List<({String url, String? name, bool isPrimary})>>
+  fetchRecommendedNodes({String? server}) async {
+    final target = _normalizeServerUrl(server ?? blockServer);
+    final candidates = <String>[
+      ?target,
+      if (target != HttpString.sponsorBlockBaseUrl)
+        HttpString.sponsorBlockBaseUrl,
+    ];
+    for (final base in candidates) {
+      try {
+        final res = await Request()
+            .get('$base/api/${SponsorBlockApi.mirrorNodes}', options: options)
+            .timeout(const Duration(seconds: 6));
+        if (res.statusCode == 200) {
+          final parsed = parseMirrorNodes(res.data);
+          if (parsed.isNotEmpty) return parsed;
+        }
+      } catch (_) {}
+    }
+    return const [];
+  }
+
   static Future<LoadingState<List<SegmentItemModel>>> getSkipSegments({
     required String bvid,
     required int cid,
   }) async {
-    final res = await Request().get(
-      _api(SponsorBlockApi.skipSegments),
-      queryParameters: {
+    final res = await read(
+      blockServer,
+      SponsorBlockApi.skipSegments,
+      query: {
         'videoID': bvid,
         'cid': cid,
+        'actionTypes': jsonEncode(['skip', 'mute', 'full', 'poi']),
       },
-      options: options,
     );
-
-    if (res.statusCode == 200) {
-      if (res.data case final List list) {
-        return Success(list.map((i) => SegmentItemModel.fromJson(i)).toList());
+    if (res.statusCode == 200 && res.data is List) {
+      final result = <SegmentItemModel>[];
+      for (final raw in res.data as List) {
+        try {
+          final item = SegmentItemModel.fromJson(raw);
+          if (item.cid == null || item.cid == '$cid') result.add(item);
+        } catch (e) {
+          if (kDebugMode) debugPrint('Invalid segment: $e');
+        }
       }
+      return Success(result);
     }
     return getErrMsg(res);
   }
@@ -103,6 +291,14 @@ abstract final class SponsorBlock {
   }
 
   static Future<LoadingState<void>> uptimeStatus() async {
+    try {
+      final readyRes = await Request()
+          .get(_api(SponsorBlockApi.ready), options: options)
+          .timeout(const Duration(seconds: 6));
+      if (readyRes.statusCode == 200) {
+        return const Success(null);
+      }
+    } catch (_) {}
     final res = await Request().get(
       _api(SponsorBlockApi.uptimeStatus),
       options: options,

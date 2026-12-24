@@ -19,7 +19,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show clampDouble;
 import 'package:flutter/rendering.dart'
-    show RenderSliverSingleBoxAdapter, SliverGeometry, ScrollDirection;
+    show
+        RenderSliverSingleBoxAdapter,
+        SliverGeometry,
+        SliverHitTestResult,
+        ScrollDirection;
 import 'package:material_ui/material_ui.dart';
 
 /// ref [SliverFloatingHeader]
@@ -29,15 +33,18 @@ class SliverFloatingHeaderWidget extends StatelessWidget {
     super.key,
     required this.child,
     required this.backgroundColor,
+    this.paintClipStart = 0,
   });
 
   final Widget child;
   final Color backgroundColor;
+  final double paintClipStart;
 
   @override
   Widget build(BuildContext context) {
     return _SliverFloatingHeaderWidget(
       backgroundColor: backgroundColor,
+      paintClipStart: paintClipStart,
       child: _SliverFloatingHeaderScroll(child: child),
     );
   }
@@ -94,26 +101,34 @@ class _SliverFloatingHeaderWidget extends SingleChildRenderObjectWidget {
   const _SliverFloatingHeaderWidget({
     required Widget super.child,
     required this.backgroundColor,
+    required this.paintClipStart,
   });
 
   final Color backgroundColor;
+  final double paintClipStart;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      RenderSliverFloatingHeader(backgroundColor: backgroundColor);
+      RenderSliverFloatingHeader(
+        backgroundColor: backgroundColor,
+        paintClipStart: paintClipStart,
+      );
 
   @override
   void updateRenderObject(
     BuildContext context,
     RenderSliverFloatingHeader renderObject,
   ) {
-    renderObject.backgroundColor = backgroundColor;
+    renderObject
+      ..backgroundColor = backgroundColor
+      ..paintClipStart = paintClipStart;
   }
 }
 
 class RenderSliverFloatingHeader extends RenderSliverSingleBoxAdapter {
   RenderSliverFloatingHeader({
     required this._backgroundColor,
+    required this._paintClipStart,
   });
 
   Color _backgroundColor;
@@ -121,6 +136,14 @@ class RenderSliverFloatingHeader extends RenderSliverSingleBoxAdapter {
     if (_backgroundColor == value) return;
     _backgroundColor = value;
     markNeedsPaint();
+  }
+
+  double _paintClipStart;
+  set paintClipStart(double value) {
+    if (_paintClipStart == value) return;
+    _paintClipStart = value;
+    markNeedsPaint();
+    markNeedsSemanticsUpdate();
   }
 
   double? _childPosition;
@@ -205,24 +228,58 @@ class RenderSliverFloatingHeader extends RenderSliverSingleBoxAdapter {
   @override
   void paint(PaintingContext context, Offset offset) {
     if (child != null && geometry!.visible) {
+      final sliverOffset = offset;
       offset += Offset(0.0, childMainAxisPosition(child!));
       final size = child!.size;
-      context.canvas.drawRect(
-        Rect.fromLTWH(
-          offset.dx,
-          offset.dy - 2,
-          size.width,
-          size.height + 2,
-        ),
-        Paint()..color = _backgroundColor,
+      void paintChild(PaintingContext paintingContext) {
+        paintingContext.canvas.drawRect(
+          Rect.fromLTWH(
+            offset.dx,
+            offset.dy - 2,
+            size.width,
+            size.height + 2,
+          ),
+          Paint()..color = _backgroundColor,
+        );
+        paintingContext.paintChild(child!, offset);
+      }
+
+      if (_paintClipStart <= 0) {
+        paintChild(context);
+        return;
+      }
+      final clipRect = Rect.fromLTRB(
+        sliverOffset.dx,
+        sliverOffset.dy + _paintClipStart,
+        sliverOffset.dx + size.width,
+        sliverOffset.dy + constraints.remainingPaintExtent,
       );
-      context.paintChild(child!, offset);
+      context.pushClipRect(
+        needsCompositing,
+        sliverOffset,
+        clipRect,
+        (context, _) => paintChild(context),
+      );
     }
+  }
+
+  @override
+  bool hitTestChildren(
+    SliverHitTestResult result, {
+    required double mainAxisPosition,
+    required double crossAxisPosition,
+  }) {
+    if (_paintClipStart > 0 && mainAxisPosition < _paintClipStart) return false;
+    return super.hitTestChildren(
+      result,
+      mainAxisPosition: mainAxisPosition,
+      crossAxisPosition: crossAxisPosition,
+    );
   }
 
   @override
   bool hitTestSelf({
     required double mainAxisPosition,
     required double crossAxisPosition,
-  }) => true;
+  }) => _paintClipStart <= 0 || mainAxisPosition >= _paintClipStart;
 }

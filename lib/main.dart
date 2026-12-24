@@ -4,9 +4,12 @@ import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/common/widgets/back_detector.dart';
 import 'package:PiliPlus/common/widgets/custom_toast.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_playback_diagnostics.dart';
 import 'package:PiliPlus/common/widgets/route_aware_mixin.dart';
 import 'package:PiliPlus/common/widgets/scale_app.dart';
 import 'package:PiliPlus/common/widgets/scroll_behavior.dart';
+import 'package:PiliPlus/common/widgets/seamless_video_transition.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/models/common/theme/theme_color_type.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
@@ -93,6 +96,7 @@ Future<void> _initAppPath() async {
 
 void main() async {
   ScaledWidgetsFlutterBinding.ensureInitialized();
+  PiliPlaybackDiagnostics.logRendererStartup();
   MediaKit.ensureInitialized();
   await _initAppPath();
   try {
@@ -102,6 +106,7 @@ void main() async {
     if (kDebugMode) debugPrint('GStorage init error: $e');
     DeviceUtils.exitApp();
   }
+  await PiliGlassSupport.preloadIfNeeded();
   ScaledWidgetsFlutterBinding.instance.scaleFactor = Pref.uiScale;
   await Future.wait([
     _initDownPath(),
@@ -350,12 +355,22 @@ class MyApp extends StatelessWidget {
       );
     }
     if (PlatformUtils.isDesktop) {
-      return BackDetector(
+      child = BackDetector(
         onBack: _onBack,
         child: child,
       );
     }
-    return child;
+    final enableSeamless = Pref.seamlessVideoTransition;
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: enableSeamless
+          ? SeamlessVideoTransitionCoordinator.instance.recordPointerDown
+          : null,
+      onPointerCancel: enableSeamless
+          ? SeamlessVideoTransitionCoordinator.instance.recordPointerCancel
+          : null,
+      child: child,
+    );
   }
 
   /// from [DynamicColorBuilderState.initPlatformState]

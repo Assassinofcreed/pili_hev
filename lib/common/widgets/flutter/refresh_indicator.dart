@@ -7,6 +7,7 @@
 import 'dart:async' show Completer;
 
 import 'package:PiliPlus/common/widgets/refresh_layout.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/scroll_behavior.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart'
     show BouncingScrollPhysicsExt;
@@ -152,6 +153,7 @@ class RefreshIndicator extends StatefulWidget {
     this.strokeWidth = RefreshProgressIndicator.defaultStrokeWidth,
     this.elevation = 2.0,
     this.isClampingScrollPhysics = false,
+    this.indicatorDisplacement,
     required this.child,
   }) : assert(elevation >= 0.0);
 
@@ -211,6 +213,10 @@ class RefreshIndicator extends StatefulWidget {
 
   final bool isClampingScrollPhysics;
 
+  /// Overrides the global refresh-indicator displacement for this instance.
+  /// Primarily useful when a host controls the top overlay geometry directly.
+  final double? indicatorDisplacement;
+
   @override
   RefreshIndicatorState createState() => RefreshIndicatorState();
 }
@@ -219,6 +225,8 @@ class RefreshIndicator extends StatefulWidget {
 /// programmatically show the refresh indicator, see the [show] method.
 class RefreshIndicatorState extends State<RefreshIndicator>
     with TickerProviderStateMixin<RefreshIndicator> {
+  final OverlayPortalController _overlayController = OverlayPortalController();
+  final LayerLink _overlayLink = LayerLink();
   late AnimationController _positionController;
   late AnimationController _scaleController;
   late Animation<double> _positionFactor;
@@ -444,7 +452,9 @@ class RefreshIndicatorState extends State<RefreshIndicator>
     assert(_status != RefreshIndicatorStatus.snap);
     final Completer<void> completer = Completer<void>();
     _pendingRefreshFuture = completer.future;
-    _status = RefreshIndicatorStatus.snap;
+    setState(() {
+      _status = RefreshIndicatorStatus.snap;
+    });
     _positionController
         .animateTo(
           1.0 / _kDragSizeFactorLimit,
@@ -518,27 +528,31 @@ class RefreshIndicatorState extends State<RefreshIndicator>
         _status == RefreshIndicatorStatus.refresh ||
         _status == RefreshIndicatorStatus.done;
 
+    final indicator = _status == null
+        ? null
+        : AnimatedBuilder(
+            animation: _positionController,
+            builder: (context, child) => RefreshProgressIndicator(
+              value: showIndeterminateIndicator ? null : _value.value,
+              valueColor: _valueColor,
+              backgroundColor: widget.backgroundColor,
+              strokeWidth: widget.strokeWidth,
+              elevation: widget.elevation,
+            ),
+          );
+    final useRootOverlay = PiliGlass.enabled;
+
     child = RefreshLayout(
       body: child,
       scale: _scaleFactor,
       position: _positionFactor,
-      indicator: _status == null
-          ? null
-          : AnimatedBuilder(
-              animation: _positionController,
-              builder: (context, child) => RefreshProgressIndicator(
-                value: showIndeterminateIndicator ? null : _value.value,
-                valueColor: _valueColor,
-                backgroundColor: widget.backgroundColor,
-                strokeWidth: widget.strokeWidth,
-                elevation: widget.elevation,
-              ),
-            ),
+      indicator: useRootOverlay ? null : indicator,
     );
 
+    Widget configuredChild;
     if (PlatformUtils.isDarwin) {
       if (widget.isClampingScrollPhysics) {
-        return ScrollConfiguration(
+        configuredChild = ScrollConfiguration(
           behavior: RefreshScrollBehavior(
             scrollPhysics: RefreshScrollPhysicsIOS(
               parent: const RangeMaintainingScrollPhysics(),
@@ -547,17 +561,70 @@ class RefreshIndicatorState extends State<RefreshIndicator>
           ),
           child: child,
         );
+      } else {
+        configuredChild = child;
       }
-      return child;
-    }
-    return ScrollConfiguration(
-      behavior: RefreshScrollBehavior(
-        scrollPhysics: RefreshScrollPhysics(
-          parent: const RangeMaintainingScrollPhysics(),
-          onDrag: _onDrag,
+    } else {
+      configuredChild = ScrollConfiguration(
+        behavior: RefreshScrollBehavior(
+          scrollPhysics: RefreshScrollPhysics(
+            parent: const RangeMaintainingScrollPhysics(),
+            onDrag: _onDrag,
+          ),
         ),
+        child: child,
+      );
+    }
+
+    final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
+    final topChromeInset = useRootOverlay ? MainChromeInsets.of(context).top : 0.0;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final shouldShow = PiliGlass.enabled && _status != null && isCurrentRoute;
+      if (shouldShow && !_overlayController.isShowing) {
+        _overlayController.show();
+      } else if (!shouldShow && _overlayController.isShowing) {
+        _overlayController.hide();
+      }
+    });
+
+    if (!useRootOverlay) return configuredChild;
+    return OverlayPortal(
+      controller: _overlayController,
+      overlayLocation: OverlayChildLocation.rootOverlay,
+      overlayChildBuilder: (context) => AnimatedBuilder(
+        animation: Listenable.merge([_positionController, _scaleController]),
+        builder: (context, child) {
+          final scaleSize = kIndicatorSize * _scaleFactor.value;
+          final effectiveDisplacement =
+              widget.indicatorDisplacement ?? (topChromeInset + displacement);
+          final dy =
+              (kIndicatorSize + effectiveDisplacement) * _positionFactor.value -
+              kIndicatorSize +
+              (kIndicatorSize - scaleSize) / 2;
+          return IgnorePointer(
+            child: CompositedTransformFollower(
+              link: _overlayLink,
+              showWhenUnlinked: false,
+              targetAnchor: Alignment.topCenter,
+              followerAnchor: Alignment.topCenter,
+              offset: Offset(0, dy),
+              child: UnconstrainedBox(
+                alignment: Alignment.topCenter,
+                child: SizedBox.square(
+                  dimension: scaleSize,
+                  child: indicator,
+                ),
+              ),
+            ),
+          );
+        },
       ),
-      child: child,
+      child: CompositedTransformTarget(
+        link: _overlayLink,
+        child: configuredChild,
+      ),
     );
   }
 

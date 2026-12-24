@@ -8,6 +8,8 @@ enum DynamicsTabType implements EnumWithLabel {
   up('UP'),
   ;
 
+  static const defaultValues = [all, video, pgc, article, up];
+
   @override
   final String label;
   const DynamicsTabType(this.label);

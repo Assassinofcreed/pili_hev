@@ -4,6 +4,7 @@ import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/sponsor_block_label.dart';
 import 'package:PiliPlus/common/widgets/stat/stat.dart';
 import 'package:PiliPlus/models/common/badge_type.dart';
 import 'package:PiliPlus/models/common/stat_type.dart';
@@ -391,6 +392,8 @@ class _DownloadPanelState extends State<DownloadPanel> {
     int? danmaku;
     bool? isCharging;
     int? cid;
+    String? bvid;
+    int? aid;
 
     String? cover;
     bool? cacheWidth;
@@ -398,6 +401,8 @@ class _DownloadPanelState extends State<DownloadPanel> {
     switch (episode) {
       case Part part:
         cid = part.cid;
+        bvid = widget.videoDetailController.bvid;
+        aid = widget.videoDetailController.aid;
         cover = part.firstFrame ?? widget.videoDetail?.pic;
         title = part.part ?? widget.videoDetail!.title!;
         duration = part.duration;
@@ -406,6 +411,8 @@ class _DownloadPanelState extends State<DownloadPanel> {
         break;
       case ugc.EpisodeItem item:
         cid = item.cid;
+        bvid = item.bvid;
+        aid = item.aid;
         title = item.title!;
         if (item.arc case final arc?) {
           cover = arc.pic;
@@ -472,6 +479,10 @@ class _DownloadPanelState extends State<DownloadPanel> {
                               width: 160,
                               height: 100,
                               cacheWidth: cacheWidth,
+                            ),
+                            SponsorBlockCoverBadge(
+                              bvid: bvid,
+                              aid: aid,
                             ),
                             if (duration != null && duration > 0)
                               PBadge(

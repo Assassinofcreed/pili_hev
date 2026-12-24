@@ -58,9 +58,7 @@ dependencies:
       path: cached_network_image
       ref: develop
   canvas_danmaku:
-    git:
-      url: https://github.com/bggRGjQaUbCoE/canvas_danmaku.git
-      ref: main
+    path: third_party/canvas_danmaku
   catcher_2:
     git:
       url: https://github.com/My-Responsitories/catcher_2.git
@@ -114,9 +112,7 @@ dependencies:
       url: https://github.com/bggRGjQaUbCoE/font_awesome_flutter.git
       ref: v10.9.0
   get:
-    git:
-      url: https://github.com/bggRGjQaUbCoE/getx.git
-      ref: dev
+    path: third_party/getx
   hive_ce: ^2.19.3
   html: ^0.15.4
   http2: ^2.3.1
@@ -126,6 +122,7 @@ dependencies:
   jni: ^1.0.0
   json_annotation: ^4.11.0
   live_photo_maker: ^0.0.6
+  liquid_glass_easy: 4.2.0
   logger: ^2.5.0
   material_color_utilities: ^0.13.0
   material_design_icons_flutter:
@@ -133,7 +130,7 @@ dependencies:
       url: https://github.com/bggRGjQaUbCoE/material_design_icons_flutter.git
       ref: const
   material_new_shapes: ^1.0.0
-  material_ui: ^1.0.0
+  material_ui: ^1.11.0
   media_kit: 1.1.11
   media_kit_libs_video: 1.0.5
   media_kit_video: 1.2.5
@@ -180,6 +177,10 @@ dependencies:
   window_manager: ^0.6.0
 
 dependency_overrides:
+  liquid_glass_easy:
+    path: third_party/liquid_glass_easy
+  material_ui:
+    path: third_party/material_ui
   flutter_inappwebview_android:
     git:
       url: https://github.com/bggRGjQaUbCoE/flutter_inappwebview.git
@@ -221,10 +222,7 @@ dependency_overrides:
       path: media_kit_native_event_loop
       ref: native
   media_kit_video:
-    git:
-      url: https://github.com/bggRGjQaUbCoE/media-kit.git
-      path: media_kit_video
-      ref: native
+    path: third_party/media_kit_video
 
 dev_dependencies:
   flutter_test:
@@ -270,7 +268,10 @@ flutter:
       platforms: [linux, macos]
     - path: assets/images/live/
     - path: assets/images/paycoins/
+    - path: assets/images/sponsor_block/
     - path: assets/shaders/
+    - assets/danmaku_merge/pinyin_dict.txt
+    - assets/danmaku_merge/NOTICE.pakku
 
   fonts:
     - family: digital_id_num

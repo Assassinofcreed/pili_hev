@@ -1,4 +1,6 @@
 import 'package:PiliPlus/common/style.dart';
+import 'package:PiliPlus/common/theme/pili_glass_theme.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/font_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -60,6 +62,10 @@ abstract final class ThemeUtils {
     final theme = ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
+      extensions: [
+        PiliGlassTheme.fromColorScheme(colorScheme),
+        const MaterialUISurfaceTheme(builder: buildPiliGlassMaterialSurface),
+      ],
       fontFamily: fontFamily,
       textTheme: textTheme,
       appBarTheme: AppBarTheme(
@@ -91,7 +97,23 @@ abstract final class ThemeUtils {
       ),
       popupMenuTheme: PopupMenuThemeData(
         surfaceTintColor: isDark ? colorScheme.surfaceContainerHighest : null,
+        shape: PiliGlass.enabled
+            ? const RoundedRectangleBorder(
+                borderRadius: BorderRadius.all(Radius.circular(20)),
+              )
+            : null,
       ),
+      menuTheme: PiliGlass.enabled
+          ? const MenuThemeData(
+              style: MenuStyle(
+                shape: WidgetStatePropertyAll(
+                  RoundedRectangleBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(20)),
+                  ),
+                ),
+              ),
+            )
+          : null,
       cardTheme: CardThemeData(
         elevation: 1,
         margin: EdgeInsets.zero,
@@ -159,9 +181,16 @@ abstract final class ThemeUtils {
           shadowColor: WidgetStatePropertyAll(Colors.transparent),
         ),
       ),
-      pageTransitionsTheme: const PageTransitionsTheme(
+      pageTransitionsTheme: PageTransitionsTheme(
         builders: {
-          TargetPlatform.android: ZoomPageTransitionsBuilder(),
+          TargetPlatform.android: Pref.enablePredictiveBack
+              ? PredictiveBackPageTransitionsBuilder(
+                  allowSnapshotting: !PiliGlass.enabled,
+                )
+              : ZoomPageTransitionsBuilder(
+                  allowSnapshotting: !PiliGlass.enabled,
+                  allowEnterRouteSnapshotting: !PiliGlass.enabled,
+                ),
         },
       ),
     );

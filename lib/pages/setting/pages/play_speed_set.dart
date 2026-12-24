@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:PiliPlus/common/widgets/flutter/list_tile.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/pages/setting/widgets/switch_item.dart';
@@ -115,6 +116,7 @@ class _PlaySpeedPageState extends State<PlaySpeedPage> {
   void showBottomSheet(ThemeData theme, int index) {
     showModalBottomSheet(
       context: context,
+      useMaterialUISurface: true,
       useSafeArea: true,
       isScrollControlled: true,
       clipBehavior: Clip.hardEdge,
@@ -181,8 +183,13 @@ class _PlaySpeedPageState extends State<PlaySpeedPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final useLiquidGlass = PiliGlass.enabled;
+    final topClearance = useLiquidGlass
+        ? PiliGlass.appBarClearance(context)
+        : 0.0;
     return SimpleScaffold(
-      appBar: AppBar(
+      extendBodyBehindAppBar: useLiquidGlass,
+      appBar: PiliGlassAppBar(
         title: const Text('倍速设置'),
         actions: [
           TextButton(
@@ -199,6 +206,7 @@ class _PlaySpeedPageState extends State<PlaySpeedPage> {
       body: ViewSafeArea(
         child: ListView(
           padding: .only(
+            top: topClearance,
             bottom: MediaQuery.viewPaddingOf(context).bottom + 100,
           ),
           children: [

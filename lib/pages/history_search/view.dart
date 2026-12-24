@@ -19,11 +19,19 @@ class _HistorySearchPageState
     extends
         CommonSearchPageState<HistorySearchPage, HistoryData, HistoryItemModel>
     with GridMixin {
+  late final String _controllerTag = Utils.generateRandomString(8);
+
   @override
-  final HistorySearchController controller = Get.put(
+  late final HistorySearchController controller = Get.put(
     HistorySearchController(),
-    tag: Utils.generateRandomString(8),
+    tag: _controllerTag,
   );
+
+  @override
+  void dispose() {
+    Get.delete<HistorySearchController>(tag: _controllerTag);
+    super.dispose();
+  }
 
   @override
   Widget buildList(List<HistoryItemModel> list) {

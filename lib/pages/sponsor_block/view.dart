@@ -1,8 +1,10 @@
+import 'package:PiliPlus/pages/sponsor_block/skip_settings.dart';
 import 'package:PiliPlus/common/widgets/pair.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/sponsor_block.dart';
+import 'package:PiliPlus/http/sponsor_block_label.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/skip_type.dart';
 import 'package:PiliPlus/models_new/sponsor_block/user_info.dart';
@@ -30,7 +32,7 @@ class SponsorBlockPage extends StatefulWidget {
 }
 
 class _SponsorBlockPageState extends State<SponsorBlockPage> {
-  final _url = 'https://github.com/hanydd/BilibiliSponsorBlock';
+  final _url = 'https://github.com/BilibiliSponsorBlock/plugin';
   final _textController = TextEditingController();
   double _blockLimit = Pref.blockLimit;
   final _blockSettings = Pref.blockSettings;
@@ -39,6 +41,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
   bool _blockToast = Pref.blockToast;
   String _blockServer = Pref.blockServer;
   bool _blockTrack = Pref.blockTrack;
+  bool _showLabelsOnCovers = Pref.showSponsorBlockLabelsOnCovers;
   final _serverStatus = Rxn<bool>();
   final _userInfo = LoadingState<UserInfo>.loading().obs;
 
@@ -273,6 +276,38 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
     },
   );
 
+  Widget _coverLabelItem(TextStyle titleStyle, TextStyle subTitleStyle) =>
+      Builder(
+        builder: (context) {
+          void update() {
+            _showLabelsOnCovers = !_showLabelsOnCovers;
+            setting.put(
+              SettingBoxKey.showSponsorBlockLabelsOnCovers,
+              _showLabelsOnCovers,
+            );
+            (context as Element).markNeedsBuild();
+          }
+
+          return ListTile(
+            dense: true,
+            onTap: update,
+            title: Text('在视频封面显示整段标签', style: titleStyle),
+            subtitle: Text(
+              '在投稿卡片左上角显示“整个视频”的空降助手分类标识',
+              style: subTitleStyle,
+            ),
+            trailing: Transform.scale(
+              alignment: Alignment.centerRight,
+              scale: 0.8,
+              child: Switch(
+                value: _showLabelsOnCovers,
+                onChanged: (val) => update(),
+              ),
+            ),
+          );
+        },
+      );
+
   Widget _blockUserInfo(
     ThemeData theme,
     TextStyle titleStyle,
@@ -330,6 +365,9 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                     _blockServer = HttpString.sponsorBlockBaseUrl;
                     setting.put(SettingBoxKey.blockServer, _blockServer);
                     AccountManager.blockServer = _blockServer;
+                    SponsorBlockLabelService.instance.clear();
+                    _checkServerStatus();
+                    _getUserInfo();
                     (context as Element).markNeedsBuild();
                   },
                   child: const Text('重置'),
@@ -346,9 +384,13 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                 TextButton(
                   onPressed: () {
                     Get.back();
-                    _blockServer = _textController.text;
-                    setting.put(SettingBoxKey.blockServer, _blockServer);
+                    setting.put(
+                      SettingBoxKey.blockServer,
+                      _textController.text,
+                    );
+                    _blockServer = Pref.blockServer;
                     AccountManager.blockServer = _blockServer;
+                    SponsorBlockLabelService.instance.clear();
                     _checkServerStatus();
                     _getUserInfo();
                     (context as Element).markNeedsBuild();
@@ -485,6 +527,27 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
       body: CustomScrollView(
         slivers: [
           dividerL,
+          SliverToBoxAdapter(
+            child: ListTile(
+              title: const Text('跳过与提醒'),
+              subtitle: const Text('倍速、UP 主规则、弹幕空降、备用节点'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                final prevServer = _blockServer;
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(builder: (_) => const SkipSettings()),
+                );
+                if (!mounted) return;
+                final nextServer = Pref.blockServer;
+                if (nextServer != prevServer) {
+                  setState(() => _blockServer = nextServer);
+                  _checkServerStatus();
+                  _getUserInfo();
+                }
+              },
+            ),
+          ),
           SliverToBoxAdapter(child: _serverStatusItem(theme, titleStyle)),
           dividerL,
           SliverToBoxAdapter(
@@ -494,6 +557,10 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
           SliverToBoxAdapter(child: _blockToastItem(titleStyle)),
           sliverDivider,
           SliverToBoxAdapter(child: _blockTrackItem(titleStyle, subTitleStyle)),
+          sliverDivider,
+          SliverToBoxAdapter(
+            child: _coverLabelItem(titleStyle, subTitleStyle),
+          ),
           sliverDivider,
           SliverToBoxAdapter(
             child: _blockUserInfo(theme, titleStyle, subTitleStyle),

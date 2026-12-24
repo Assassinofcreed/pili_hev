@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_h.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
@@ -59,6 +62,7 @@ class _HotPageState extends State<HotPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final chrome = MainChromeInsets.of(context);
     return refreshIndicator(
       key: controller.refreshKey,
       onRefresh: controller.onRefresh,
@@ -66,6 +70,8 @@ class _HotPageState extends State<HotPage>
         physics: const AlwaysScrollableScrollPhysics(),
         controller: controller.scrollController,
         slivers: [
+          if (chrome.top > 0)
+            SliverToBoxAdapter(child: SizedBox(height: chrome.top)),
           if (Pref.showHotRcmd)
             SliverToBoxAdapter(
               child: Padding(
@@ -110,7 +116,10 @@ class _HotPageState extends State<HotPage>
               ),
             ),
           SliverPadding(
-            padding: const EdgeInsets.only(top: 7, bottom: 100),
+            padding: EdgeInsets.only(
+              top: 7,
+              bottom: math.max(100, chrome.bottom),
+            ),
             sliver: Obx(
               () => _buildBody(controller.loadingState.value),
             ),

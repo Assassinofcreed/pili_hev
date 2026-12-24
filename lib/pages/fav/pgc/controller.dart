@@ -13,8 +13,12 @@ class FavPgcController
     extends MultiSelectController<FavPgcData, FavPgcItemModel> {
   final int type;
   final int followStatus;
+  final Object scope;
 
-  FavPgcController(this.type, this.followStatus);
+  FavPgcController(this.type, this.followStatus, {required this.scope});
+
+  static String tagFor(Object scope, int type, int followStatus) =>
+      'fav-pgc:${identityHashCode(scope)}:$type:$followStatus';
 
   @override
   void onInit() {
@@ -76,7 +80,9 @@ class FavPgcController
     );
     if (res case Success(:final response)) {
       try {
-        final ctr = Get.find<FavPgcController>(tag: '$type$followStatus');
+        final ctr = Get.find<FavPgcController>(
+          tag: tagFor(scope, type, followStatus),
+        );
         if (ctr.loadingState.value case Success(:final response)) {
           response?.insertAll(
             0,
@@ -106,7 +112,9 @@ class FavPgcController
       final item = list.removeAt(index);
       loadingState.refresh();
       try {
-        final ctr = Get.find<FavPgcController>(tag: '$type$followStatus');
+        final ctr = Get.find<FavPgcController>(
+          tag: tagFor(scope, type, followStatus),
+        );
         if (ctr.loadingState.value case Success(:final response)) {
           response?.insert(0, item);
           ctr

@@ -5,6 +5,7 @@ import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/gesture/horizontal_drag_gesture_recognizer.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/scaffold/mini_scaffold.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
@@ -99,12 +100,27 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
 
   @override
   Widget build(BuildContext context) {
+    final useLiquidGlass = PiliGlass.enabled;
+    final topClearance = useLiquidGlass
+        ? PiliGlass.appBarClearance(context)
+        : 0.0;
     return fabAnimWrapper(
       child: SimpleScaffold(
+        extendBodyBehindAppBar: useLiquidGlass,
         appBar: _buildAppBar(),
-        body: Padding(
-          padding: .only(left: padding.left, right: padding.right),
-          child: _buildPage(),
+        body: MainChromeInsets(
+          insets: MainChromeInsets.merge(
+            MainChromeInsets.of(context),
+            EdgeInsets.only(top: topClearance),
+          ),
+          child: Padding(
+            padding: .only(
+              left: padding.left,
+              right: padding.right,
+              top: topClearance,
+            ),
+            child: _buildPage(),
+          ),
         ),
         fab: SlideTransition(
           position: fabAnimation,
@@ -353,7 +369,7 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
     );
   }
 
-  PreferredSizeWidget _buildAppBar() => AppBar(
+  PreferredSizeWidget _buildAppBar() => PiliGlassAppBar(
     title: Obx(() {
       if (controller.isLoaded.value && controller.showTitle.value) {
         return Text(controller.summary.title!);
@@ -495,48 +511,33 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
           );
         }
 
-        return Column(
-          mainAxisSize: .min,
-          crossAxisAlignment: .end,
+        final actionRow = Row(
           children: [
-            fab,
-            Container(
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surface,
-                border: Border(
-                  top: BorderSide(
-                    color: theme.colorScheme.outline.withValues(alpha: 0.08),
-                  ),
-                ),
-              ),
-              padding: .only(bottom: padding.bottom),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Builder(
-                      builder: (btnContext) {
-                        final forward = stats.forward;
-                        return textIconButton(
-                          text: '转发',
-                          icon: FontAwesomeIcons.shareFromSquare,
-                          stat: forward,
-                          onPressed: () {
-                            if (controller.opusData == null &&
-                                controller.articleData?.dynIdStr == null) {
-                              SmartDialog.showToast(
-                                'err: ${controller.id}',
-                              );
-                              return;
-                            }
-                            final summary = controller.summary;
-                            showModalBottomSheet(
-                              context: context,
-                              isScrollControlled: true,
-                              useSafeArea: true,
-                              builder: (context) => RepostPanel(
-                                item: controller.opusData,
-                                dynIdStr: controller.articleData?.dynIdStr,
-                                pic: summary.cover,
+            Expanded(
+              child: Builder(
+                builder: (btnContext) {
+                  final forward = stats.forward;
+                  return textIconButton(
+                    text: '转发',
+                    icon: FontAwesomeIcons.shareFromSquare,
+                    stat: forward,
+                    onPressed: () {
+                      if (controller.opusData == null &&
+                          controller.articleData?.dynIdStr == null) {
+                        SmartDialog.showToast(
+                          'err: ${controller.id}',
+                        );
+                        return;
+                      }
+                      final summary = controller.summary;
+                      showModalBottomSheet(
+                        context: context,
+                        isScrollControlled: true,
+                        useSafeArea: true,
+                        builder: (context) => RepostPanel(
+                          item: controller.opusData,
+                          dynIdStr: controller.articleData?.dynIdStr,
+                          pic: summary.cover,
                                 title: summary.title,
                                 uname: summary.author?.name,
                                 replyInfo: (
@@ -596,8 +597,37 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
                     ),
                   ),
                 ],
+              );
+
+        return Column(
+          mainAxisSize: .min,
+          crossAxisAlignment: .end,
+          children: [
+            fab,
+            if (PiliGlass.enabled)
+              Padding(
+                padding: EdgeInsets.fromLTRB(12, 0, 12, padding.bottom + 8),
+                child: PiliGlassNavigationSurface(
+                  radius: 26,
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: actionRow,
+                  ),
+                ),
+              )
+            else
+              Container(
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surface,
+                  border: Border(
+                    top: BorderSide(
+                      color: theme.colorScheme.outline.withValues(alpha: 0.08),
+                    ),
+                  ),
+                ),
+                padding: .only(bottom: padding.bottom),
+                child: actionRow,
               ),
-            ),
           ],
         );
       }),

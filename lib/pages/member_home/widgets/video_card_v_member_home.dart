@@ -2,6 +2,8 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/seamless_video_transition.dart';
+import 'package:PiliPlus/common/widgets/sponsor_block_label.dart';
 import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/models/common/badge_type.dart';
 import 'package:PiliPlus/models_new/space/space_archive/item.dart';
@@ -76,8 +78,11 @@ class VideoCardVMemberHome extends StatelessWidget {
       aid: videoItem.param,
       bvid: videoItem.bvid,
     );
-    return Card(
-      child: InkWell(
+    return SeamlessVideoCardSource(
+      cover: videoItem.cover,
+      borderRadius: const BorderRadius.all(Radius.circular(12)),
+      child: Card(
+        child: InkWell(
         onTap: onPushDetail,
         onLongPress: onLongPress,
         onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
@@ -100,6 +105,11 @@ class VideoCardVMemberHome extends StatelessWidget {
                         height: maxHeight,
                         borderRadius: const .vertical(top: .circular(12)),
                       ),
+                      if (videoItem.isPgc != true)
+                        SponsorBlockCoverBadge(
+                          bvid: videoItem.bvid,
+                          aid: int.tryParse(videoItem.param ?? ''),
+                        ),
                       if (videoItem.duration > 0)
                         PBadge(
                           bottom: 6,
@@ -141,6 +151,7 @@ class VideoCardVMemberHome extends StatelessWidget {
             content(context),
           ],
         ),
+      ),
       ),
     );
   }

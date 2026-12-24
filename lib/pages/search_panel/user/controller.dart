@@ -25,6 +25,7 @@ class SearchUserController
   void onShowFilterDialog(BuildContext context) {
     showModalBottomSheet(
       context: context,
+      useMaterialUISurface: true,
       useSafeArea: true,
       isScrollControlled: true,
       constraints: BoxConstraints(

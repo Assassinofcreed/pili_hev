@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/sliver/sliver_floating_header.dart';
 import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/pages/search_panel/article/controller.dart';
@@ -45,10 +46,12 @@ class _SearchArticlePanelState
 
   @override
   Widget buildHeader() {
+    final topInset = PiliGlass.enabled ? MainChromeInsets.of(context).top : 0.0;
     return SliverFloatingHeaderWidget(
       backgroundColor: colorScheme.surface,
+      paintClipStart: topInset,
       child: Padding(
-        padding: const .fromLTRB(25, 0, 12, 4),
+        padding: EdgeInsets.fromLTRB(25, topInset, 12, 4),
         child: Row(
           children: [
             Obx(

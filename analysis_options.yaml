@@ -20,6 +20,8 @@ analyzer:
     - windows/**
     - web/**
     - build/**
+    - third_party/**/test/**
+    - third_party/**/example*/**
     # - lib/common/widgets/flutter/**
 
 formatter:

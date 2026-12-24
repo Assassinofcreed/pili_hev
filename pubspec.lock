@@ -241,11 +241,9 @@ packages:
   canvas_danmaku:
     dependency: "direct main"
     description:
-      path: "."
-      ref: main
-      resolved-ref: "435063d093bdc0dde70616a2c30552411c9e13e0"
-      url: "https://github.com/bggRGjQaUbCoE/canvas_danmaku.git"
-    source: git
+      path: "third_party/canvas_danmaku"
+      relative: true
+    source: path
     version: "0.2.6"
   catcher_2:
     dependency: "direct main"
@@ -815,11 +813,9 @@ packages:
   get:
     dependency: "direct main"
     description:
-      path: "."
-      ref: dev
-      resolved-ref: "3e65da893d9736135b2631a39e46c8f5388c2536"
-      url: "https://github.com/bggRGjQaUbCoE/getx.git"
-    source: git
+      path: "third_party/getx"
+      relative: true
+    source: path
     version: "4.7.2"
   glob:
     dependency: transitive
@@ -1093,6 +1089,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "6.1.0"
+  liquid_glass_easy:
+    dependency: "direct main"
+    description:
+      path: "third_party/liquid_glass_easy"
+      relative: true
+    source: path
+    version: "4.2.0"
   list_counter:
     dependency: transitive
     description:
@@ -1161,10 +1164,9 @@ packages:
   material_ui:
     dependency: "direct main"
     description:
-      name: material_ui
-      sha256: "474c135fd46b56ff1d35ca982155e8863d28fbc6464d1192acf4ee53a738680e"
-      url: "https://pub.dev"
-    source: hosted
+      path: "third_party/material_ui"
+      relative: true
+    source: path
     version: "1.11.0"
   media_kit:
     dependency: "direct main"
@@ -1239,11 +1241,9 @@ packages:
   media_kit_video:
     dependency: "direct main"
     description:
-      path: media_kit_video
-      ref: native
-      resolved-ref: "85f0a69ea66b100882b27a3375c72e5155375343"
-      url: "https://github.com/bggRGjQaUbCoE/media-kit.git"
-    source: git
+      path: "third_party/media_kit_video"
+      relative: true
+    source: path
     version: "1.2.5"
   meta:
     dependency: transitive

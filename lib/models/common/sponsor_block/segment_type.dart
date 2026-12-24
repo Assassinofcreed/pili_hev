@@ -112,6 +112,13 @@ enum SegmentType {
     Color(0xFFe53935),
     [ActionType.mute],
   ),
+  aigc(
+    'AIGC 内容',
+    'AIGC',
+    '用于标记配音、文案或画面由 AI 生成的整个视频。',
+    Color(0xFF7c4dff),
+    [ActionType.full],
+  ),
   ;
 
   /// from https://github.com/hanydd/BilibiliSponsorBlock/blob/master/public/_locales/zh_CN/messages.json
@@ -120,6 +127,14 @@ enum SegmentType {
   final String description;
   final Color color;
   final List<ActionType> toActionType;
+
+  static String normalizeCategory(String category) => switch (category) {
+    'aigc_voiceover' ||
+    'aigc_script' ||
+    'aigc_video' ||
+    'aigc_overall' => aigc.name,
+    _ => category,
+  };
 
   const SegmentType(
     this.title,

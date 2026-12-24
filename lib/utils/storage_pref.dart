@@ -3,12 +3,15 @@ import 'dart:io';
 import 'package:PiliPlus/common/widgets/gesture/horizontal_drag_gesture_recognizer.dart'
     show deviceTouchSlop;
 import 'package:PiliPlus/common/widgets/pair.dart';
+import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/models/common/bar_hide_type.dart';
+import 'package:PiliPlus/models/common/app_visual_style.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamic_badge_mode.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamics_type.dart';
 import 'package:PiliPlus/models/common/dynamic/up_panel_position.dart';
 import 'package:PiliPlus/models/common/follow_order_type.dart';
+import 'package:PiliPlus/models/common/liquid_glass_settings.dart';
 import 'package:PiliPlus/models/common/member/tab_type.dart';
 import 'package:PiliPlus/models/common/mine_tab_type.dart';
 import 'package:PiliPlus/models/common/msg/msg_unread_type.dart';
@@ -103,6 +106,38 @@ abstract final class Pref {
     _ => ThemeMode.system,
   };
 
+  static AppVisualStyle get appVisualStyle {
+    return AppVisualStyle.fromStorage(
+      _setting.get(SettingBoxKey.appVisualStyle),
+      liquidEdition: BuildConfig.liquidEdition,
+    );
+  }
+
+  static bool get useLiquidGlass =>
+      BuildConfig.liquidEdition && appVisualStyle == AppVisualStyle.liquidGlass;
+
+  static LiquidGlassSettings get liquidGlassSettings =>
+      LiquidGlassSettings.fromStorage(
+        refractionHeight: _setting.get(
+          SettingBoxKey.liquidGlassRefractionHeight,
+        ),
+        refractionAmount: _setting.get(
+          SettingBoxKey.liquidGlassRefractionAmount,
+        ),
+        blurRadius: _setting.get(SettingBoxKey.liquidGlassBlurRadius),
+        tintOpacity: _setting.get(SettingBoxKey.liquidGlassTintOpacity),
+        saturation: _setting.get(SettingBoxKey.liquidGlassSaturation),
+        chromaticAberration: _setting.get(
+          SettingBoxKey.liquidGlassChromaticAberration,
+        ),
+        depthEffect: _setting.get(SettingBoxKey.liquidGlassDepthEffect),
+      );
+
+  static LiquidGlassPreset get liquidGlassPreset => LiquidGlassPreset.resolve(
+    _setting.get(SettingBoxKey.liquidGlassPreset),
+    liquidGlassSettings,
+  );
+
   static List<double> get springDescription => List<double>.from(
     _setting.get(SettingBoxKey.springDescription) ??
         // duration: 0.3, bounce: 0.0
@@ -138,11 +173,12 @@ abstract final class Pref {
 
   static List<Color> get blockColor {
     final list = _setting.get(SettingBoxKey.blockColor) as List?;
-    if (list == null || list.length != SegmentType.values.length) {
+    if (list == null || list.length > SegmentType.values.length) {
       return SegmentType.values.map((i) => i.color).toList();
     }
     return SegmentType.values.map(
       (item) {
+        if (item.index >= list.length) return item.color;
         final String e = list[item.index];
         final color = e.isNotEmpty ? int.tryParse('FF$e', radix: 16) : null;
         return color != null ? Color(color) : item.color;
@@ -175,12 +211,16 @@ abstract final class Pref {
       MsgUnReadType.values.toSet();
 
   static NavigationBarType get defaultHomePage =>
-      NavigationBarType.values[defaultHomePageIndex];
+      NavigationBarType.values.elementAtOrNull(defaultHomePageIndex) ??
+      NavigationBarType.home;
 
-  static int get defaultHomePageIndex => _setting.get(
-    SettingBoxKey.defaultHomePage,
-    defaultValue: NavigationBarType.home.index,
-  );
+  static int get defaultHomePageIndex {
+    final value = _setting.get(
+      SettingBoxKey.defaultHomePage,
+      defaultValue: NavigationBarType.home.index,
+    );
+    return value is int ? value : NavigationBarType.home.index;
+  }
 
   static int get previewQ =>
       _setting.get(SettingBoxKey.previewQuality, defaultValue: 100);
@@ -346,10 +386,20 @@ abstract final class Pref {
   static bool get blockToast =>
       _setting.get(SettingBoxKey.blockToast, defaultValue: true);
 
-  static String get blockServer => _setting.get(
-    SettingBoxKey.blockServer,
-    defaultValue: HttpString.sponsorBlockBaseUrl,
-  );
+  static String get blockServer {
+    final server = (_setting.get(SettingBoxKey.blockServer) as String?)
+        ?.trim()
+        .replaceFirst(RegExp(r'/+$'), '');
+    return switch (server?.toLowerCase()) {
+      null ||
+      '' ||
+      'https://www.bsbsb.top' ||
+      'https://bsbsb.top' ||
+      'http://www.bsbsb.top' ||
+      'http://bsbsb.top' => HttpString.sponsorBlockBaseUrl,
+      _ => server!,
+    };
+  }
 
   static bool get blockTrack =>
       _setting.get(SettingBoxKey.blockTrack, defaultValue: !kDebugMode);
@@ -476,6 +526,47 @@ abstract final class Pref {
   static bool get mergeDanmaku =>
       _setting.get(SettingBoxKey.mergeDanmaku, defaultValue: false);
 
+  static int get mergeDanmakuWindowSeconds =>
+      _setting.get(SettingBoxKey.mergeDanmakuWindowSeconds, defaultValue: 20);
+
+  static int get mergeDanmakuMaxDistance =>
+      _setting.get(SettingBoxKey.mergeDanmakuMaxDistance, defaultValue: 5);
+
+  static int get mergeDanmakuMaxCosine =>
+      _setting.get(SettingBoxKey.mergeDanmakuMaxCosine, defaultValue: 45);
+
+  static int get mergeDanmakuRepresentativePercent => _setting.get(
+    SettingBoxKey.mergeDanmakuRepresentativePercent,
+    defaultValue: 20,
+  );
+
+  static bool get mergeDanmakuUsePinyin =>
+      _setting.get(SettingBoxKey.mergeDanmakuUsePinyin, defaultValue: true);
+
+  static bool get mergeDanmakuCrossMode =>
+      _setting.get(SettingBoxKey.mergeDanmakuCrossMode, defaultValue: false);
+
+  static bool get mergeDanmakuSkipSubtitle =>
+      _setting.get(SettingBoxKey.mergeDanmakuSkipSubtitle, defaultValue: true);
+
+  static bool get mergeDanmakuSkipAdvanced =>
+      _setting.get(SettingBoxKey.mergeDanmakuSkipAdvanced, defaultValue: true);
+
+  static bool get mergeDanmakuSkipBottom =>
+      _setting.get(SettingBoxKey.mergeDanmakuSkipBottom, defaultValue: false);
+
+  static int get mergeDanmakuMarkPosition =>
+      _setting.get(SettingBoxKey.mergeDanmakuMarkPosition, defaultValue: 2);
+
+  static int get mergeDanmakuMarkThreshold =>
+      _setting.get(SettingBoxKey.mergeDanmakuMarkThreshold, defaultValue: 1);
+
+  static int get danmakuEnlargeThreshold =>
+      _setting.get(SettingBoxKey.danmakuEnlargeThreshold, defaultValue: 7);
+
+  static int get danmakuEnlargeLogBase =>
+      _setting.get(SettingBoxKey.danmakuEnlargeLogBase, defaultValue: 7);
+
   static bool get showHotRcmd =>
       _setting.get(SettingBoxKey.showHotRcmd, defaultValue: false);
 
@@ -536,6 +627,9 @@ abstract final class Pref {
 
   static bool get antiGoodsDyn =>
       _setting.get(SettingBoxKey.antiGoodsDyn, defaultValue: false);
+
+  static bool get hideUpowerExclusiveDyn =>
+      _setting.get(SettingBoxKey.hideUpowerExclusiveDyn, defaultValue: true);
 
   static bool get antiGoodsReply =>
       _setting.get(SettingBoxKey.antiGoodsReply, defaultValue: false);
@@ -788,6 +882,14 @@ abstract final class Pref {
         defaultValue: Transition.native.index,
       )];
 
+  static bool get enablePredictiveBack =>
+      _setting.get(SettingBoxKey.enablePredictiveBack, defaultValue: false);
+
+  static bool get seamlessVideoTransition => _setting.get(
+    SettingBoxKey.seamlessVideoTransition,
+    defaultValue: false,
+  );
+
   static bool get enableQuickDouble =>
       _setting.get(SettingBoxKey.enableQuickDouble, defaultValue: true);
 
@@ -799,6 +901,11 @@ abstract final class Pref {
 
   static bool get enableSponsorBlock =>
       _setting.get(SettingBoxKey.enableSponsorBlock, defaultValue: false);
+
+  static bool get showSponsorBlockLabelsOnCovers => _setting.get(
+    SettingBoxKey.showSponsorBlockLabelsOnCovers,
+    defaultValue: true,
+  );
 
   static bool get enableHA =>
       _setting.get(SettingBoxKey.enableHA, defaultValue: true);
@@ -815,6 +922,9 @@ abstract final class Pref {
 
   static double get danmakuOpacity =>
       _setting.get(SettingBoxKey.danmakuOpacity, defaultValue: 1.0);
+
+  static bool get danmakuFaceMask =>
+      _setting.get(SettingBoxKey.danmakuFaceMask, defaultValue: true);
 
   static double get danmakuFontScale => _setting.get(
     SettingBoxKey.danmakuFontScale,
@@ -1065,6 +1175,9 @@ abstract final class Pref {
 
   static bool get enableImgMenu =>
       _setting.get(SettingBoxKey.enableImgMenu, defaultValue: false);
+
+  static bool get longPressVideoToView =>
+      _setting.get(SettingBoxKey.longPressVideoToView, defaultValue: false);
 
   static bool get showDynDispute =>
       _setting.get(SettingBoxKey.showDynDispute, defaultValue: false);

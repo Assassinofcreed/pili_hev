@@ -2,20 +2,26 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:PiliPlus/common/widgets/color_palette.dart';
+import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/widgets/custom_toast.dart';
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/emote_tooltip.dart'
     show enableEmoteTooltip;
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/pendant_avatar.dart';
 import 'package:PiliPlus/common/widgets/scale_app.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart'
     show kSpringDescription;
 import 'package:PiliPlus/common/widgets/stateful_builder.dart';
 import 'package:PiliPlus/models/common/bar_hide_type.dart';
+import 'package:PiliPlus/models/common/app_visual_style.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamic_badge_mode.dart';
+import 'package:PiliPlus/models/common/dynamic/dynamics_type.dart';
 import 'package:PiliPlus/models/common/dynamic/up_panel_position.dart';
 import 'package:PiliPlus/models/common/home_tab_type.dart';
+import 'package:PiliPlus/models/common/mine_action_type.dart';
+import 'package:PiliPlus/models/common/mine_card_type.dart';
 import 'package:PiliPlus/models/common/member/tab_type.dart';
 import 'package:PiliPlus/models/common/mine_tab_type.dart';
 import 'package:PiliPlus/models/common/msg/msg_unread_type.dart';
@@ -68,6 +74,39 @@ List<SettingsModel> get styleSettings => [
     ),
   ],
   if (Platform.isLinux) _useSSDModel(),
+  if (BuildConfig.liquidEdition)
+    PopupModel(
+      title: '界面风格',
+      leading: const Icon(Icons.blur_on_rounded),
+      value: () => Pref.appVisualStyle,
+      items: AppVisualStyle.values,
+      onSelected: (value, setState) async {
+        if (value == AppVisualStyle.liquidGlass) {
+          final context = Get.context;
+          if (context == null ||
+              !await PiliGlassSupport.confirmEnable(context)) {
+            setState();
+            return;
+          }
+        }
+        await GStorage.setting.put(
+          SettingBoxKey.appVisualStyle,
+          value.storageValue,
+        );
+        Get.updateMyAppTheme();
+        setState();
+      },
+    ),
+  if (BuildConfig.liquidEdition)
+    NormalModel(
+      title: '液态玻璃设置',
+      leading: const Icon(Icons.tune_rounded),
+      getSubtitle: () => '当前预设：${Pref.liquidGlassPreset.label}',
+      onTap: (context, setState) async {
+        await Get.toNamed('/liquidGlassSetting');
+        setState();
+      },
+    ),
   SwitchModel(
     title: '横屏适配',
     subtitle: '启用横屏布局与逻辑，平板、折叠屏等可开启；建议全屏方向设为【不改变当前方向】',
@@ -126,26 +165,47 @@ List<SettingsModel> get styleSettings => [
     onTap: _showTransitionDialog,
   ),
   const SwitchModel(
+    title: '预测性返回动画',
+    subtitle: '开启后可预览上一页及桌面，需将页面过渡动画设为 Native',
+    leading: Icon(Icons.swipe_left_outlined),
+    setKey: SettingBoxKey.enablePredictiveBack,
+    defaultVal: false,
+    needReboot: true,
+  ),
+  SwitchModel(
+    title: '无缝视频转场',
+    subtitle: '点击视频卡片以圆角容器无缝展开至播放页，返回时平滑收起',
+    leading: const Icon(Icons.motion_photos_on_outlined),
+    setKey: SettingBoxKey.seamlessVideoTransition,
+    defaultVal: false,
+    onChanged: (_) => Get.forceAppUpdate(),
+  ),
+  const SwitchModel(
     title: '优化平板导航栏',
     leading: Icon(Icons.auto_fix_high),
     setKey: SettingBoxKey.optTabletNav,
     defaultVal: true,
     needReboot: true,
   ),
-  const SwitchModel(
+  SwitchModel(
     title: 'MD3样式底栏',
-    subtitle: 'Material You设计规范底栏，关闭可变窄',
-    leading: Icon(Icons.design_services_outlined),
+    subtitle: BuildConfig.liquidEdition
+        ? '仅当前风格生效；液态玻璃使用统一浮动底栏'
+        : 'Material You设计规范底栏，关闭可变窄',
+    leading: const Icon(Icons.design_services_outlined),
     setKey: SettingBoxKey.enableMYBar,
     defaultVal: true,
     needReboot: true,
+    enabled: () => !Pref.useLiquidGlass,
   ),
-  const SwitchModel(
+  SwitchModel(
     title: '悬浮底栏',
-    leading: Icon(MdiIcons.soundbar),
+    subtitle: BuildConfig.liquidEdition ? '仅当前风格生效；原有选择会被保留' : null,
+    leading: const Icon(MdiIcons.soundbar),
     setKey: SettingBoxKey.floatingNavBar,
     defaultVal: false,
     needReboot: true,
+    enabled: () => !Pref.useLiquidGlass,
   ),
   SwitchModel(
     title: '显示粉丝勋章',
@@ -371,7 +431,7 @@ List<SettingsModel> get styleSettings => [
   ),
   NormalModel(
     onTap: _showMineTabsDialog,
-    title: '我的页卡片',
+    title: '我的页内容预览',
     leading: const Icon(Icons.person_outline),
     getSubtitle: () =>
         '当前显示：${Pref.mineTabs.map((item) => item.label).join('、')}',
@@ -412,12 +472,57 @@ List<SettingsModel> get styleSettings => [
       arguments: {
         'key': SettingBoxKey.navBarSort,
         'defaultBars': NavigationBarType.values,
+        'defaultSelectedBars': NavigationBarType.defaultValues,
+        'requireSelection': true,
         'title': 'Navbar',
       },
     ),
     title: 'Navbar编辑',
     subtitle: '删除或调换Navbar',
     leading: const Icon(Icons.toc_outlined),
+  ),
+  NormalModel(
+    onTap: (context, setState) => Get.toNamed(
+      '/barSetting',
+      arguments: {
+        'key': SettingBoxKey.dynamicsTabSort,
+        'defaultBars': DynamicsTabType.values,
+        'defaultSelectedBars': DynamicsTabType.defaultValues,
+        'requireSelection': true,
+        'title': '动态标签页',
+      },
+    ),
+    title: '动态标签页编辑',
+    subtitle: '选择并排列动态页面标签',
+    leading: const Icon(Icons.dynamic_feed_outlined),
+  ),
+  NormalModel(
+    onTap: (context, setState) => Get.toNamed(
+      '/barSetting',
+      arguments: {
+        'key': SettingBoxKey.mineActionSort,
+        'defaultBars': MineActionType.values,
+        'defaultSelectedBars': MineActionType.defaultValues,
+        'title': '我的页快捷入口',
+      },
+    ),
+    title: '我的页快捷入口编辑',
+    subtitle: '选择并排列顶部快捷入口',
+    leading: const Icon(Icons.apps_outlined),
+  ),
+  NormalModel(
+    onTap: (context, setState) => Get.toNamed(
+      '/barSetting',
+      arguments: {
+        'key': SettingBoxKey.mineCardSort,
+        'defaultBars': MineCardType.values,
+        'defaultSelectedBars': MineCardType.defaultValues,
+        'title': '我的页快捷卡片',
+      },
+    ),
+    title: '我的页快捷卡片编辑',
+    subtitle: '选择并排列观看记录、收藏和稍后再看板块',
+    leading: const Icon(Icons.view_agenda_outlined),
   ),
   SwitchModel(
     title: '返回时直接退出',
@@ -926,7 +1031,7 @@ Future<void> _showMineTabsDialog(
   final res = await showDialog<List<MineTabType>>(
     context: context,
     builder: (context) => OrderedMultiSelectDialog<MineTabType>(
-      title: const Text('我的页卡片'),
+      title: const Text('我的页内容预览'),
       initValues: Pref.mineTabs,
       values: {for (final i in MineTabType.values) i: i.label},
     ),

@@ -3,6 +3,7 @@ import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/custom_icon.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/sponsor_block_label.dart';
 import 'package:PiliPlus/common/widgets/stat/stat.dart';
 import 'package:PiliPlus/grpc/bilibili/app/interfaces/v1.pb.dart' show Arc;
 import 'package:PiliPlus/http/user.dart';
@@ -86,6 +87,8 @@ class SearchArchiveGrpc extends StatelessWidget {
                               width: maxWidth,
                               height: maxHeight,
                             ),
+                            if (!item.isPugv && !arc.hasRedirectUrl())
+                              SponsorBlockCoverBadge(bvid: bvid),
                             if (item.isPugv)
                               const PBadge(
                                 text: '课堂',

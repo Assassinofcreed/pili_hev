@@ -7,9 +7,13 @@ import 'package:get/get.dart';
 
 class FavNoteController
     extends MultiSelectController<List<FavNoteItemModel>?, FavNoteItemModel> {
-  FavNoteController(this.isPublish);
+  FavNoteController(this.isPublish, {required this.scope});
 
   final bool isPublish;
+  final Object scope;
+
+  static String tagFor(Object scope, bool isPublish) =>
+      'fav-note:${identityHashCode(scope)}:$isPublish';
 
   @override
   void onInit() {

@@ -56,6 +56,13 @@ List<SettingsModel> get dynSettings => [
     onChanged: (value) => DynamicsDataModel.antiGoodsDyn = value,
   ),
   const SwitchModel(
+    title: '屏蔽充电专属视频',
+    subtitle: '仅动态页生效，包含相关转发和已充电视频，刷新后生效',
+    leading: Icon(Icons.filter_alt_outlined),
+    setKey: SettingBoxKey.hideUpowerExclusiveDyn,
+    defaultVal: true,
+  ),
+  const SwitchModel(
     title: '动态/专栏详情页展示底部操作栏',
     leading: Icon(Icons.more_horiz),
     setKey: SettingBoxKey.showDynActionBar,

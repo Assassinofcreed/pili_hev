@@ -1,4 +1,5 @@
 import 'package:PiliPlus/common/style.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/view_insets_safe_area.dart';
 import 'package:PiliPlus/pages/webdav/webdav.dart';
@@ -39,13 +40,20 @@ class _WebDavSettingPageState extends State<WebDavSettingPage> {
   @override
   Widget build(BuildContext context) {
     final showAppBar = widget.showAppBar;
+    final overlayAppBar = showAppBar && PiliGlass.enabled;
+    final topClearance = overlayAppBar
+        ? PiliGlass.appBarClearance(context)
+        : MainChromeInsets.of(context).top;
     final padding = MediaQuery.viewPaddingOf(context);
     return SimpleScaffold(
-      appBar: showAppBar ? AppBar(title: const Text('WebDAV 设置')) : null,
+      extendBodyBehindAppBar: overlayAppBar,
+      appBar: showAppBar
+          ? const PiliGlassAppBar(title: Text('WebDAV 设置'))
+          : null,
       body: ViewInsetsSafeArea(
         child: ListView(
           padding: padding.copyWith(
-            top: 20,
+            top: topClearance + 20,
             left: 20 + (showAppBar ? padding.left : 0),
             right: 20 + (showAppBar ? padding.right : 0),
             bottom: padding.bottom + 100,

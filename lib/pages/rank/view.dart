@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:PiliPlus/common/widgets/flutter/vertical_tabs.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/models/common/rank_type.dart';
 import 'package:PiliPlus/pages/rank/controller.dart';
 import 'package:PiliPlus/pages/rank/zone/view.dart';
@@ -45,13 +48,20 @@ class _RankPageState extends State<RankPage>
   }
 
   Widget _buildTab(ThemeData theme) {
+    final chrome = MainChromeInsets.of(context);
     return VerticalTabBar(
       dividerWidth: 0,
       isScrollable: true,
       indicatorWeight: 3,
       indicatorSize: .tab,
       controller: _rankController.tabController,
-      padding: .only(bottom: MediaQuery.paddingOf(context).bottom + 105),
+      padding: EdgeInsets.only(
+        top: chrome.top,
+        bottom: math.max(
+          MediaQuery.paddingOf(context).bottom + 105,
+          chrome.bottom,
+        ),
+      ),
       tabs: RankType.values.map((e) => VerticalTab(text: e.label)).toList(),
       onTap: (index) {
         if (!_rankController.tabController.indexIsChanging) {

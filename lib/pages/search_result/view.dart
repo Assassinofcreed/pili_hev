@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show tabBarView;
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
@@ -67,97 +68,104 @@ class _SearchResultPageState extends State<SearchResultPage>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return SimpleScaffold(
-      appBar: AppBar(
-        shape: Border(
-          bottom: BorderSide(
-            color: theme.dividerColor.withValues(alpha: 0.08),
-            width: 1,
-          ),
-        ),
-        title: GestureDetector(
-          onTap: () {
-            if (_isFromSearch) {
-              Get.back(result: true);
-            } else {
-              Get.offNamed(
-                '/search',
-                parameters: {'text': _searchResultController.keyword},
-              );
-            }
-          },
-          behavior: HitTestBehavior.opaque,
-          child: SizedBox(
-            width: double.infinity,
-            child: Text(
-              _searchResultController.keyword,
-              style: theme.textTheme.titleMedium,
-              maxLines: 1,
-            ),
-          ),
+    final useLiquidGlass = PiliGlass.enabled;
+    final topClearance = useLiquidGlass
+        ? PiliGlass.appBarClearance(context, bottomHeight: kTextTabBarHeight)
+        : 0.0;
+    final title = GestureDetector(
+      onTap: () {
+        if (_isFromSearch) {
+          Get.back(result: true);
+        } else {
+          Get.offNamed(
+            '/search',
+            parameters: {'text': _searchResultController.keyword},
+          );
+        }
+      },
+      behavior: HitTestBehavior.opaque,
+      child: SizedBox(
+        width: double.infinity,
+        child: Text(
+          _searchResultController.keyword,
+          style: theme.textTheme.titleMedium,
+          maxLines: 1,
         ),
       ),
-      body: ViewSafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TabBar(
-              overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-              splashFactory: NoSplash.splashFactory,
-              padding: const EdgeInsets.only(top: 4, left: 8, right: 8),
-              controller: _tabController,
-              tabs: SearchType.actives
-                  .map(
-                    (item) => Obx(
-                      () {
-                        int count = _searchResultController.count[item.index];
-                        return Tab(
-                          text:
-                              '${item.label}${count != -1 ? ' ${count > 99 ? '99+' : count}' : ''}',
-                        );
-                      },
-                    ),
-                  )
-                  .toList(),
-              isScrollable: true,
-              indicatorWeight: 0,
-              indicatorPadding: const EdgeInsets.symmetric(
-                horizontal: 3,
-                vertical: 8,
-              ),
-              indicator: BoxDecoration(
-                color: theme.colorScheme.secondaryContainer,
-                borderRadius: const BorderRadius.all(Radius.circular(20)),
-              ),
-              indicatorSize: TabBarIndicatorSize.tab,
-              labelColor: theme.colorScheme.onSecondaryContainer,
-              labelStyle:
-                  TabBarTheme.of(
-                    context,
-                  ).labelStyle?.copyWith(fontSize: 13) ??
-                  const TextStyle(fontSize: 13),
-              dividerColor: Colors.transparent,
-              dividerHeight: 0,
-              unselectedLabelColor: theme.colorScheme.outline,
-              tabAlignment: TabAlignment.start,
-              onTap: (index) {
-                if (!_tabController.indexIsChanging) {
-                  if (_searchResultController.toTopIndex.value == index) {
-                    _searchResultController.toTopIndex.refresh();
-                  } else {
-                    _searchResultController.toTopIndex.value = index;
-                  }
-                }
+    );
+    void onTabTap(int index) {
+      if (!_tabController.indexIsChanging) {
+        if (_searchResultController.toTopIndex.value == index) {
+          _searchResultController.toTopIndex.refresh();
+        } else {
+          _searchResultController.toTopIndex.value = index;
+        }
+      }
+    }
+
+    final currentTabBar = TabBar(
+      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+      splashFactory: NoSplash.splashFactory,
+      padding: const EdgeInsets.only(top: 4, left: 8, right: 8),
+      controller: _tabController,
+      tabs: SearchType.actives
+          .map(
+            (item) => Obx(
+              () {
+                int count = _searchResultController.count[item.index];
+                return Tab(
+                  text:
+                      '${item.label}${count != -1 ? ' ${count > 99 ? '99+' : count}' : ''}',
+                );
               },
             ),
-            Expanded(
-              child: tabBarView(
-                controller: _tabController,
-                children: SearchType.actives
-                    .map(
-                      (item) => switch (item) {
-                        .all => SearchAllPanel(
-                          tag: _tag,
+          )
+          .toList(),
+      isScrollable: true,
+      indicatorWeight: 0,
+      indicatorPadding: const EdgeInsets.symmetric(
+        horizontal: 3,
+        vertical: 8,
+      ),
+      indicator: BoxDecoration(
+        color: theme.colorScheme.secondaryContainer,
+        borderRadius: const BorderRadius.all(Radius.circular(20)),
+      ),
+      indicatorSize: TabBarIndicatorSize.tab,
+      labelColor: theme.colorScheme.onSecondaryContainer,
+      labelStyle:
+          TabBarTheme.of(
+            context,
+          ).labelStyle?.copyWith(fontSize: 13) ??
+          const TextStyle(fontSize: 13),
+      dividerColor: Colors.transparent,
+      dividerHeight: 0,
+      unselectedLabelColor: theme.colorScheme.outline,
+      tabAlignment: TabAlignment.start,
+      onTap: onTabTap,
+    );
+    final liquidTabBar = Obx(() {
+      final labels = SearchType.actives.map((item) {
+        final count = _searchResultController.count[item.index];
+        return '${item.label}${count != -1 ? ' ${count > 99 ? '99+' : count}' : ''}';
+      }).toList();
+      return PiliGlassTabBar(
+        controller: _tabController,
+        labels: labels,
+        compact: true,
+        height: kTextTabBarHeight,
+        padding: 4,
+        onTap: onTabTap,
+        current: currentTabBar,
+      );
+    });
+    final pages = tabBarView(
+      controller: _tabController,
+      children: SearchType.actives
+          .map(
+            (item) => switch (item) {
+              .all => SearchAllPanel(
+                tag: _tag,
                           searchType: item,
                           keyword: _searchResultController.keyword,
                         ),
@@ -189,11 +197,41 @@ class _SearchResultPageState extends State<SearchResultPage>
                       },
                     )
                     .toList(),
-              ),
+    );
+
+    return SimpleScaffold(
+      extendBodyBehindAppBar: useLiquidGlass,
+      appBar: PiliGlassAppBar(
+        title: title,
+        bottom: useLiquidGlass ? liquidTabBar : null,
+        bottomHeight: useLiquidGlass ? kTextTabBarHeight : 0,
+        current: AppBar(
+          shape: Border(
+            bottom: BorderSide(
+              color: theme.dividerColor.withValues(alpha: 0.08),
+              width: 1,
             ),
-          ],
+          ),
+          title: title,
         ),
       ),
+      body: useLiquidGlass
+          ? MainChromeInsets(
+              insets: MainChromeInsets.merge(
+                MainChromeInsets.of(context),
+                EdgeInsets.only(top: topClearance),
+              ),
+              child: ViewSafeArea(child: pages),
+            )
+          : ViewSafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  currentTabBar,
+                  Expanded(child: pages),
+                ],
+              ),
+            ),
     );
   }
 }

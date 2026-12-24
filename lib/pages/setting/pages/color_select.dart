@@ -26,6 +26,7 @@ import 'package:flex_seed_scheme/flex_seed_scheme.dart';
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ColorSelectPage extends StatefulWidget {
@@ -81,10 +82,16 @@ class _ColorSelectPageState extends State<ColorSelectPage> {
     final padding = MediaQuery.viewPaddingOf(
       context,
     ).copyWith(top: 0, bottom: 0);
+    final useLiquidGlass = PiliGlass.enabled;
+    final topClearance = useLiquidGlass
+        ? PiliGlass.appBarClearance(context)
+        : 0.0;
     return SimpleScaffold(
-      appBar: AppBar(title: const Text('选择应用主题')),
+      extendBodyBehindAppBar: useLiquidGlass,
+      appBar: const PiliGlassAppBar(title: Text('选择应用主题')),
       body: ListView(
         padding: .only(
+          top: topClearance,
           bottom: MediaQuery.viewPaddingOf(context).bottom + 100,
         ),
         children: [

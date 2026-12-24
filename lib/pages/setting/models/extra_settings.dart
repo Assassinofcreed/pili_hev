@@ -1,6 +1,7 @@
 import 'dart:io' show Platform, Directory;
 
 import 'package:PiliPlus/common/widgets/custom_icon.dart';
+import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/widgets/dialog/simple_dialog_option.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart'
     show RefreshIndicator, displacement, refreshDragExtent;
@@ -165,6 +166,13 @@ List<SettingsModel> get extraSettings => [
     defaultVal: false,
     onChanged: (value) => ImageGridView.enableImgMenu = value,
   ),
+  const SwitchModel(
+    title: '长按视频封面添加到稍后再看',
+    subtitle: '关闭时显示封面预览；无视频 ID 时仍显示预览',
+    leading: Icon(Icons.watch_later_outlined),
+    setKey: SettingBoxKey.longPressVideoToView,
+    defaultVal: false,
+  ),
   SwitchModel(
     setKey: SettingBoxKey.feedBackEnable,
     onChanged: (value) {
@@ -265,18 +273,19 @@ List<SettingsModel> get extraSettings => [
     leading: const Icon(Icons.delete_outlined),
     onTap: _showCacheDialog,
   ),
-  SwitchModel(
-    title: '检查更新',
-    subtitle: '每次启动时检查是否需要更新',
-    leading: const Icon(Icons.system_update_alt),
-    setKey: SettingBoxKey.autoUpdate,
-    defaultVal: true,
-    onChanged: (val) {
-      if (val) {
-        Update.checkUpdate(false);
-      }
-    },
-  ),
+  if (!BuildConfig.liquidEdition)
+    SwitchModel(
+      title: '检查更新',
+      subtitle: '每次启动时检查是否需要更新',
+      leading: const Icon(Icons.system_update_alt),
+      setKey: SettingBoxKey.autoUpdate,
+      defaultVal: true,
+      onChanged: (val) {
+        if (val) {
+          Update.checkUpdate(false);
+        }
+      },
+    ),
 ];
 
 void _showDownPathDialog(BuildContext context, VoidCallback setState) {

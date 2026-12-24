@@ -1,12 +1,15 @@
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/gesture/tap_gesture_recognizer.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/seamless_video_transition.dart';
+import 'package:PiliPlus/common/widgets/sponsor_block_label.dart';
 import 'package:PiliPlus/common/widgets/selection_text.dart';
 import 'package:PiliPlus/http/dynamics.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
 import 'package:PiliPlus/pages/dynamics/widgets/vote.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
+import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -41,10 +44,25 @@ Widget? addWidget(
             ),
             child: Row(
               children: [
-                NetworkImgLayer(
-                  width: 120,
-                  height: 75,
-                  src: ugc.cover,
+                SeamlessVideoCardSource(
+                  cover: ugc.cover,
+                  borderRadius: Style.mdRadius,
+                  mode: SeamlessTransitionMode.coverToPlayer,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      NetworkImgLayer(
+                        width: 120,
+                        height: 75,
+                        src: ugc.cover,
+                      ),
+                      SponsorBlockCoverBadge(
+                        bvid: IdUtils.bvRegex
+                            .firstMatch(ugc.jumpUrl ?? '')
+                            ?.group(0),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(

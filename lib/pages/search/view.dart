@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:PiliPlus/common/widgets/dialog/export_import.dart';
 import 'package:PiliPlus/common/widgets/disabled_icon.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/sliver_wrap.dart';
 import 'package:PiliPlus/common/widgets/view_insets_safe_area.dart';
@@ -55,13 +56,21 @@ class _SearchPageState extends State<SearchPage> {
         ? _buildHotSearch(isTrending: false)
         : null;
 
+    final useLiquidGlass = PiliGlass.enabled;
+    final topClearance = useLiquidGlass
+        ? PiliGlass.appBarClearance(context)
+        : 0.0;
+
     return SimpleScaffold(
+      extendBodyBehindAppBar: useLiquidGlass,
       appBar: _buildAppBar,
       body: Padding(
         padding: .only(left: padding.left, right: padding.right),
         child: ViewInsetsSafeArea(
           child: CustomScrollView(
             slivers: [
+              if (topClearance > 0)
+                SliverToBoxAdapter(child: SizedBox(height: topClearance)),
               if (_searchController.searchSuggestion) _buildSearchSuggest(),
               if (isPortrait) ...[
                 ?trending,
@@ -84,14 +93,8 @@ class _SearchPageState extends State<SearchPage> {
     );
   }
 
-  PreferredSizeWidget get _buildAppBar => AppBar(
-    shape: Border(
-      bottom: BorderSide(
-        color: theme.dividerColor.withValues(alpha: 0.08),
-        width: 1,
-      ),
-    ),
-    actions: [
+  PreferredSizeWidget get _buildAppBar {
+    final actions = [
       Obx(
         () => _searchController.showUidBtn.value
             ? IconButton(
@@ -114,8 +117,8 @@ class _SearchPageState extends State<SearchPage> {
         icon: const Icon(Icons.search, size: 22),
       ),
       const SizedBox(width: 10),
-    ],
-    title: TextField(
+    ];
+    final title = TextField(
       autofocus: true,
       focusNode: _searchController.searchFocusNode,
       controller: _searchController.controller,
@@ -127,8 +130,22 @@ class _SearchPageState extends State<SearchPage> {
         border: InputBorder.none,
       ),
       onSubmitted: (value) => _searchController.submit(),
-    ),
-  );
+    );
+    return PiliGlassAppBar(
+      title: title,
+      actions: actions,
+      current: AppBar(
+        shape: Border(
+          bottom: BorderSide(
+            color: theme.dividerColor.withValues(alpha: 0.08),
+            width: 1,
+          ),
+        ),
+        actions: actions,
+        title: title,
+      ),
+    );
+  }
 
   Widget _buildSearchSuggest() {
     return Obx(() {

@@ -5,6 +5,7 @@ import 'package:PiliPlus/models/common/enum_with_label.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:material_ui/material_ui.dart';
 
 class BarSetPage extends StatefulWidget {
@@ -17,6 +18,7 @@ class BarSetPage extends StatefulWidget {
 class _BarSetPageState extends State<BarSetPage> with ReorderMixin {
   late final String key;
   late final String title;
+  late final bool requireSelection;
   late final List<Pair<EnumWithLabel, bool>> list;
   late EdgeInsets padding;
 
@@ -26,9 +28,18 @@ class _BarSetPageState extends State<BarSetPage> with ReorderMixin {
     final Map<String, dynamic> args = Get.arguments;
     key = args['key'];
     title = args['title'];
+    requireSelection = args['requireSelection'] as bool? ?? false;
     final List? cache = GStorage.setting.get(key);
-    list = (args['defaultBars'] as List<EnumWithLabel>)
-        .map((e) => Pair(first: e, second: cache?.contains(e.index) ?? true))
+    final defaultBars = args['defaultBars'] as List<EnumWithLabel>;
+    final defaultSelectedBars =
+        args['defaultSelectedBars'] as List<EnumWithLabel>? ?? defaultBars;
+    list = defaultBars
+        .map(
+          (e) => Pair(
+            first: e,
+            second: cache?.contains(e.index) ?? defaultSelectedBars.contains(e),
+          ),
+        )
         .toList();
     if (cache != null && cache.isNotEmpty) {
       final cacheIndex = {for (int i = 0; i < cache.length; i++) cache[i]: i};
@@ -48,9 +59,14 @@ class _BarSetPageState extends State<BarSetPage> with ReorderMixin {
   }
 
   void saveEdit() {
+    final selected = list.where((e) => e.second).toList();
+    if (requireSelection && selected.isEmpty) {
+      SmartDialog.showToast('请至少保留一项');
+      return;
+    }
     GStorage.setting.put(
       key,
-      list.where((e) => e.second).map((e) => e.first.index).toList(),
+      selected.map((e) => e.first.index).toList(),
     );
     SmartDialog.showToast('保存成功，下次启动时生效');
   }
@@ -68,8 +84,13 @@ class _BarSetPageState extends State<BarSetPage> with ReorderMixin {
 
   @override
   Widget build(BuildContext context) {
+    final useLiquidGlass = PiliGlass.enabled;
+    final topClearance = useLiquidGlass
+        ? PiliGlass.appBarClearance(context)
+        : 0.0;
     return SimpleScaffold(
-      appBar: AppBar(
+      extendBodyBehindAppBar: useLiquidGlass,
+      appBar: PiliGlassAppBar(
         title: Text('$title编辑'),
         actions: [
           TextButton(onPressed: onReset, child: const Text('重置')),
@@ -78,6 +99,7 @@ class _BarSetPageState extends State<BarSetPage> with ReorderMixin {
         ],
       ),
       body: ReorderableListView(
+        padding: EdgeInsets.only(top: topClearance),
         onReorderItem: onReorderItem,
         proxyDecorator: proxyDecorator,
         footer: Padding(

@@ -8,6 +8,7 @@ import 'package:PiliPlus/common/widgets/emote_tooltip.dart';
 import 'package:PiliPlus/common/widgets/gesture/tap_gesture_recognizer.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/image_viewer/hero.dart';
+import 'package:PiliPlus/common/widgets/sponsor_block_label.dart';
 import 'package:PiliPlus/common/widgets/selection_text.dart';
 import 'package:PiliPlus/grpc/bilibili/im/interfaces/v1.pb.dart'
     show EmotionInfo;
@@ -356,10 +357,20 @@ class ChatItem extends StatelessWidget {
                 child: Row(
                   spacing: 6,
                   children: [
-                    NetworkImgLayer(
-                      width: 130,
-                      height: 73.125,
-                      src: i['cover_url'],
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        NetworkImgLayer(
+                          width: 130,
+                          height: 73.125,
+                          src: i['cover_url'],
+                        ),
+                        SponsorBlockCoverBadge(
+                          bvid: IdUtils.bvRegex
+                              .firstMatch(i['jump_url'] ?? '')
+                              ?.group(0),
+                        ),
+                      ],
                     ),
                     Expanded(
                       child: Column(
@@ -455,6 +466,7 @@ class ChatItem extends StatelessWidget {
                         src: content['cover'],
                         borderRadius: const .vertical(top: Style.imgRadius),
                       ),
+                      SponsorBlockCoverBadge(bvid: content['bvid']),
                       PBadge(
                         left: 6,
                         bottom: 6,
@@ -576,10 +588,22 @@ class ChatItem extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          NetworkImgLayer(
-            width: 220,
-            height: 123.75,
-            src: content['thumb'],
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              NetworkImgLayer(
+                width: 220,
+                height: 123.75,
+                src: content['thumb'],
+              ),
+              if (content['source'] == 5)
+                SponsorBlockCoverBadge(
+                  bvid: content['bvid'],
+                  aid: content['id'] is int
+                      ? content['id']
+                      : int.tryParse('${content['id']}'),
+                ),
+            ],
           ),
           const SizedBox(height: 6),
           Text(

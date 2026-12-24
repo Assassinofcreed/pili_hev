@@ -18,6 +18,8 @@ abstract class CommonSearchPageState<S extends StatefulWidget, R, T>
 
   List<Widget>? get multiSelectActions => null;
 
+  Widget wrapScrollableBody(Widget body) => body;
+
   @override
   Widget build(BuildContext context) {
     if (controller case final MultiSelectBase multiCtr) {
@@ -40,15 +42,17 @@ abstract class CommonSearchPageState<S extends StatefulWidget, R, T>
   Widget _build(bool multiSelect) {
     return SimpleScaffold(
       appBar: _buildBar(multiSelect),
-      body: ViewInsetsSafeArea(
-        child: CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          controller: controller.scrollController,
-          slivers: [
-            ViewSliverSafeArea(
-              sliver: Obx(() => _buildBody(controller.loadingState.value)),
-            ),
-          ],
+      body: wrapScrollableBody(
+        ViewInsetsSafeArea(
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            controller: controller.scrollController,
+            slivers: [
+              ViewSliverSafeArea(
+                sliver: Obx(() => _buildBody(controller.loadingState.value)),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -79,8 +83,7 @@ abstract class CommonSearchPageState<S extends StatefulWidget, R, T>
             tooltip: '清空',
             icon: const Icon(Icons.clear, size: 22),
             onPressed: () => controller
-              ..loadingState.value = LoadingState.loading()
-              ..onClear()
+              ..clearSearch()
               ..focusNode.requestFocus(),
           ),
         ),

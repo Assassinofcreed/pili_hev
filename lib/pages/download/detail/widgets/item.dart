@@ -6,6 +6,7 @@ import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/dialog/simple_dialog_option.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/sponsor_block_label.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/video_progress_indicator.dart';
 import 'package:PiliPlus/common/widgets/select_mask.dart';
 import 'package:PiliPlus/models/common/badge_type.dart';
@@ -270,6 +271,11 @@ class DetailItem extends StatelessWidget {
                     ),
                   ),
                   entry.qaBadge,
+                  if (entry.ep == null)
+                    SponsorBlockCoverBadge(
+                      bvid: entry.bvid,
+                      aid: entry.avid,
+                    ),
                   if (progress != null)
                     ListenableBuilder(
                       listenable: progress!,

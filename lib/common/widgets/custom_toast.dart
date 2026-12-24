@@ -1,3 +1,5 @@
+import 'package:PiliPlus/common/theme/pili_glass_theme.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,6 +12,30 @@ class CustomToast extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (PiliGlass.enabled) {
+      final foreground = PiliGlassTheme.of(context).foreground;
+      return Padding(
+        padding: .only(
+          bottom: MediaQuery.viewPaddingOf(context).bottom + 30,
+        ),
+        child: PiliGlassSurface(
+          radius: 22,
+          role: PiliGlassMaterialRole.panel,
+          materialSettings: PiliGlass.overlaySettings,
+          child: Padding(
+            padding: const .symmetric(horizontal: 18, vertical: 10),
+            child: Text(
+              msg,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: foreground,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final colorScheme = ColorScheme.of(context);
     return Container(
       margin: .only(
@@ -39,6 +65,28 @@ class LoadingWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (PiliGlass.enabled) {
+      final foreground = PiliGlassTheme.of(context).foreground;
+      return PiliGlassSurface(
+        radius: 22,
+        role: PiliGlassMaterialRole.panel,
+        materialSettings: PiliGlass.overlaySettings,
+        child: Padding(
+          padding: const .symmetric(horizontal: 30, vertical: 20),
+          child: Column(
+            spacing: 20,
+            mainAxisSize: .min,
+            children: [
+              CircularProgressIndicator(
+                strokeWidth: 3,
+                valueColor: AlwaysStoppedAnimation(foreground),
+              ),
+              Text(msg, style: TextStyle(color: foreground)),
+            ],
+          ),
+        ),
+      );
+    }
     final theme = Theme.of(context);
     final onSurfaceVariant = theme.colorScheme.onSurfaceVariant;
     return Container(
@@ -71,6 +119,29 @@ class NotifyWarning extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (PiliGlass.enabled) {
+      final foreground = PiliGlassTheme.of(context).foreground;
+      return PiliGlassSurface(
+        radius: 18,
+        role: PiliGlassMaterialRole.panel,
+        materialSettings: PiliGlass.overlaySettings,
+        child: Padding(
+          padding: const .symmetric(horizontal: 20, vertical: 12),
+          child: Column(
+            spacing: 5,
+            mainAxisSize: .min,
+            children: [
+              Icon(
+                Icons.warning_amber_rounded,
+                size: 22,
+                color: foreground,
+              ),
+              Text(msg, style: TextStyle(color: foreground)),
+            ],
+          ),
+        ),
+      );
+    }
     final theme = Theme.of(context);
     final onSurfaceVariant = theme.colorScheme.onSurfaceVariant;
     return Container(

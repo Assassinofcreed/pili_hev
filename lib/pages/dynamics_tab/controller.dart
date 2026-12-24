@@ -8,7 +8,9 @@ import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/pages/dynamics/controller.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/services/account_service.dart';
+import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
+import 'package:flutter/widgets.dart' show PageStorageKey;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 
@@ -19,6 +21,15 @@ class DynamicsTabController
   final DynamicsTabType dynamicsType;
 
   String? offset;
+  final _scrollStorageRevision = 0.obs;
+
+  PageStorageKey<Object> get scrollStorageKey => PageStorageKey((
+    this,
+    dynamicsType,
+    dynamicsType == DynamicsTabType.up ? dynamicsController.hostMid : -1,
+    Accounts.main.mid,
+    _scrollStorageRevision.value,
+  ));
 
   late final mainController = Get.find<MainController>();
   final dynamicsController = Get.find<DynamicsController>();
@@ -68,6 +79,8 @@ class DynamicsTabController
   @override
   Future<void> onReload() {
     scrollController.jumpToTop();
+    // A new dataset must not restore an offset saved before the reload.
+    _scrollStorageRevision.value++;
     return super.onReload();
   }
 

@@ -97,7 +97,13 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
   @override
   Future<void> queryVideoIntro() async {
     queryVideoTags();
-    final res = await VideoHttp.videoIntro(bvid: bvid);
+    final LoadingState<VideoDetailData> res;
+    try {
+      res = await VideoHttp.videoIntro(bvid: bvid);
+    } catch (_) {
+      status.value = false;
+      return;
+    }
     if (res case Success(:final response)) {
       if (response.redirectUrl != null &&
           videoDetailCtr.epId == null &&
@@ -124,6 +130,7 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
           ..isPageReversed = currentDetail.isPageReversed;
       }
       videoDetail.value = response;
+      videoDetailCtr.refreshUploader();
       updateIndex(data: response);
       try {
         if (videoDetailCtr.cover.value.isEmpty ||
@@ -816,6 +823,9 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
   @override
   void onClose() {
     indexNotifier.dispose();
+    if (!videoDetail.subject.isClosed) {
+      videoDetail.close();
+    }
     super.onClose();
   }
 }
