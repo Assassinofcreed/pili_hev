@@ -75,4 +75,23 @@ void main() {
     expect(VideoUtils.getCdnUrl([cosov, lookalike, akamai]), akamai);
     expect(VideoUtils.getCdnUrl([cosov, lookalike]), cosov);
   });
+
+  test('rewriting mcdn upgcxcode URL strips non-standard port', () {
+    const mcdnUpgcxcode =
+        'https://example.mcdn.bilivideo.cn:4483/upgcxcode/12/26/video.m4s'
+        '?gen=playurlv3&os=mcdn&upsig=abc';
+    expect(
+      VideoUtils.getCdnUrl([mcdnUpgcxcode], defaultCDNService: CDNService.ali),
+      'https://upos-sz-mirrorali.bilivideo.com/upgcxcode/12/26/video.m4s'
+      '?gen=playurlv3&os=mcdn&upsig=abc',
+    );
+    expect(
+      VideoUtils.getCdnUrl(
+        [mcdnUpgcxcode],
+        defaultCDNService: CDNService.backupUrl,
+      ),
+      'https://upos-sz-mirrorali.bilivideo.com/upgcxcode/12/26/video.m4s'
+      '?gen=playurlv3&os=mcdn&upsig=abc',
+    );
+  });
 }
