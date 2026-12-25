@@ -385,13 +385,12 @@ class HeaderControlState extends State<HeaderControl>
                       title: const Text('定时关闭', style: titleStyle),
                       subtitle: ShutdownPanel(
                         buildCountdownText: (text) => Text(text ?? '未启用'),
-                        builder:
-                            (
-                              context,
-                              countdown,
-                              onCountdown,
-                              setState,
-                            ) => countdown,
+                        builder: (
+                          context,
+                          countdown,
+                          onCountdown,
+                          setState,
+                        ) => countdown,
                       ),
                     ),
                     Padding(
@@ -1853,7 +1852,10 @@ class HeaderControlState extends State<HeaderControl>
                 ],
                 if (plPlayerController.enableBlock)
                   Obx(
-                    () => videoDetailCtr.segmentProgressList.isNotEmpty
+                    () =>
+                        videoDetailCtr.hasDetails.value ||
+                            (videoDetailCtr.isUgc &&
+                                plPlayerController.enableSponsorBlock)
                         ? SizedBox(
                             width: btnWidth,
                             height: btnHeight,

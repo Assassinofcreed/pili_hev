@@ -1,10 +1,11 @@
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
-import 'package:PiliPlus/utils/extension/iterable_ext.dart';
+
 import 'package:flutter/foundation.dart' show kDebugMode;
 
 class SegmentItemModel {
   String? cid;
   String category;
+  String? rawCategory;
   String? actionType;
   List<int> segment;
   String uuid;
@@ -14,6 +15,7 @@ class SegmentItemModel {
   SegmentItemModel({
     this.cid,
     required this.category,
+    this.rawCategory,
     this.actionType,
     required this.segment,
     required this.uuid,
@@ -23,12 +25,11 @@ class SegmentItemModel {
 
   factory SegmentItemModel.fromJson(Map<String, dynamic> json) =>
       SegmentItemModel(
-        cid: json["cid"],
-        category: json["category"],
+        cid: json["cid"]?.toString(),
+        rawCategory: json["category"],
+        category: SegmentType.normalizeCategory(json["category"]),
         actionType: json["actionType"],
-        segment: (json["segment"] as List)
-            .map((e) => ((e as num) * 1000).round())
-            .toList(),
+        segment: _times(json, true),
         uuid: json["UUID"],
         videoDuration: json["videoDuration"] == null
             ? null
@@ -55,7 +56,7 @@ class SegmentItemModel {
 
   Map<String, dynamic> toJson() => {
     'cid': ?cid,
-    'category': category,
+    'category': rawCategory ?? category,
     'actionType': ?actionType,
     'segment': segment,
     'UUID': uuid,
@@ -65,14 +66,26 @@ class SegmentItemModel {
 
   factory SegmentItemModel.fromNormalizedJson(Map<String, dynamic> json) =>
       SegmentItemModel(
-        cid: json["cid"],
-        category: json["category"],
+        cid: json["cid"]?.toString(),
+        rawCategory: json["category"],
+        category: SegmentType.normalizeCategory(json["category"]),
         actionType: json["actionType"],
-        segment: (json["segment"] as List).fromCast<int>(),
+        segment: _times(json, false),
         uuid: json["UUID"],
         videoDuration: json["videoDuration"],
         votes: json["votes"],
       );
+
+  static List<int> _times(Map<String, dynamic> json, bool seconds) {
+    final values = (json['segment'] as List)
+        .map((v) => ((v as num) * (seconds ? 1000 : 1)).round())
+        .toList();
+    if (values.length == 1 && json['actionType'] == 'poi') {
+      values.add(values.first);
+    }
+    if (values.isEmpty && json['actionType'] == 'full') return [0, 0];
+    return values;
+  }
 
   static List<SegmentItemModel>? fromCache(dynamic segments) {
     if (segments == null) return null;

@@ -1,8 +1,10 @@
+import 'package:PiliPlus/pages/sponsor_block/skip_settings.dart';
 import 'package:PiliPlus/common/widgets/pair.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/sponsor_block.dart';
+import 'package:PiliPlus/http/sponsor_block_label.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/skip_type.dart';
 import 'package:PiliPlus/models_new/sponsor_block/user_info.dart';
@@ -363,6 +365,9 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                     _blockServer = HttpString.sponsorBlockBaseUrl;
                     setting.put(SettingBoxKey.blockServer, _blockServer);
                     AccountManager.blockServer = _blockServer;
+                    SponsorBlockLabelService.instance.clear();
+                    _checkServerStatus();
+                    _getUserInfo();
                     (context as Element).markNeedsBuild();
                   },
                   child: const Text('重置'),
@@ -385,6 +390,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                     );
                     _blockServer = Pref.blockServer;
                     AccountManager.blockServer = _blockServer;
+                    SponsorBlockLabelService.instance.clear();
                     _checkServerStatus();
                     _getUserInfo();
                     (context as Element).markNeedsBuild();
@@ -521,6 +527,27 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
       body: CustomScrollView(
         slivers: [
           dividerL,
+          SliverToBoxAdapter(
+            child: ListTile(
+              title: const Text('跳过与提醒'),
+              subtitle: const Text('倍速、UP 主规则、弹幕空降、备用节点'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                final prevServer = _blockServer;
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(builder: (_) => const SkipSettings()),
+                );
+                if (!mounted) return;
+                final nextServer = Pref.blockServer;
+                if (nextServer != prevServer) {
+                  setState(() => _blockServer = nextServer);
+                  _checkServerStatus();
+                  _getUserInfo();
+                }
+              },
+            ),
+          ),
           SliverToBoxAdapter(child: _serverStatusItem(theme, titleStyle)),
           dividerL,
           SliverToBoxAdapter(

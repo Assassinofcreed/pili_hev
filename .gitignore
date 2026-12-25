@@ -152,6 +152,7 @@ dist
 test*
 !/test/
 /test/*
+!/test/sponsor_block_mobile_test.dart
 !/test/common/
 !/test/utils/
 /test/common/*

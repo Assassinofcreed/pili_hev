@@ -128,6 +128,14 @@ enum SegmentType {
   final Color color;
   final List<ActionType> toActionType;
 
+  static String normalizeCategory(String category) => switch (category) {
+    'aigc_voiceover' ||
+    'aigc_script' ||
+    'aigc_video' ||
+    'aigc_overall' => aigc.name,
+    _ => category,
+  };
+
   const SegmentType(
     this.title,
     this.shortTitle,

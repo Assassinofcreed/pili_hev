@@ -2175,6 +2175,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                     ? null
                     : Obx(
                         () => PlDanmaku(
+                          autoSkip: videoDetailController.autoDanmaku,
                           key: ValueKey(videoDetailController.cid.value),
                           isPipMode: isPipMode,
                           cid: videoDetailController.cid.value,
@@ -2750,19 +2751,25 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
             Positioned(
               left: 16,
               bottom: isFullScreen ? max(75, maxHeight * 0.25) : 75,
-              width: MediaQuery.textScalerOf(context).scale(120),
-              child: AnimatedList(
-                padding: EdgeInsets.zero,
-                key: videoDetailController.listKey,
-                reverse: true,
-                shrinkWrap: true,
-                initialItemCount: videoDetailController.listData.length,
-                itemBuilder: (context, index, animation) {
-                  return videoDetailController.buildItem(
-                    videoDetailController.listData[index],
-                    animation,
-                  );
-                },
+              width: min(260.0, width * 0.72),
+              height: min(108.0, height * 0.4),
+              child: Obx(
+                () => IgnorePointer(
+                  ignoring: !videoDetailController.cardsVisible.value,
+                  child: AnimatedList(
+                    padding: EdgeInsets.zero,
+                    key: videoDetailController.listKey,
+                    reverse: true,
+                    shrinkWrap: true,
+                    initialItemCount: videoDetailController.listData.length,
+                    itemBuilder: (context, index, animation) {
+                      return videoDetailController.buildItem(
+                        videoDetailController.listData[index],
+                        animation,
+                      );
+                    },
+                  ),
+                ),
               ),
             ),
 

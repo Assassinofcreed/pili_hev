@@ -491,14 +491,21 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
       /// 时间进度
       BottomControlType.time => Obx(
-        () => _VideoTime(
-          position: DurationUtils.formatDuration(
-            plPlayerController.position.value,
-          ),
-          duration: DurationUtils.formatDuration(
+        () {
+          final effective =
+              widget.videoDetailController?.effectiveDuration.value ?? 0;
+          final total = DurationUtils.formatDuration(
             plPlayerController.duration.value,
-          ),
-        ),
+          );
+          return _VideoTime(
+            position: DurationUtils.formatDuration(
+              plPlayerController.position.value,
+            ),
+            duration: effective > 0
+                ? '$total · 净${DurationUtils.formatDuration(effective ~/ 1000)}'
+                : total,
+          );
+        },
       ),
 
       /// 高能进度条
@@ -1181,6 +1188,15 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         if (_suspendedDm == null) {
           plPlayerController.controls = !plPlayerController.showControls.value;
         } else if (_suspendedDm!.suspend) {
+          final t = widget.videoDetailController?.dmTarget(
+            _suspendedDm!.content.text,
+            tap: true,
+          );
+          if (t != null) {
+            _removeDmAction();
+            plPlayerController.seekTo(Duration(milliseconds: t));
+            return;
+          }
           _dmOffset.value = details.localPosition;
         } else {
           _suspendedDm = null;
@@ -2313,7 +2329,10 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       return const SizedBox.shrink();
     }
 
-    final seekOffset = _getValidOffset(item.content.text);
+    final dmMs = widget.videoDetailController?.dmTarget(item.content.text);
+    final seekOffset = dmMs == null
+        ? _getValidOffset(item.content.text)
+        : dmMs ~/ 1000;
 
     final overlayWidth = _actionItemWidth * (seekOffset == null ? 3 : 4);
 
@@ -2422,8 +2441,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                     Icons.gps_fixed_outlined,
                     color: Colors.white,
                   ),
-                  onTap: () =>
-                      plPlayerController.seekTo(Duration(seconds: seekOffset)),
+                  onTap: () => plPlayerController.seekTo(
+                    Duration(milliseconds: dmMs ?? seekOffset * 1000),
+                  ),
                 ),
             ],
             LiveDanmaku() => [

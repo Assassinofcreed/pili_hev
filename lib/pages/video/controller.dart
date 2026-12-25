@@ -571,6 +571,17 @@ class VideoDetailController extends GetxController
   @override
   late final Rxn<SegmentType> videoLabel = Rxn<SegmentType>();
   @override
+  bool get hasBlockCards => true;
+  @override
+  String? get uploaderId {
+    if (isFileSource) return entry.ownerId?.toString();
+    if (!isUgc || !Get.isRegistered<UgcIntroController>(tag: heroTag)) {
+      return null;
+    }
+    return ugcIntroCtr.videoDetail.value.owner?.mid?.toString();
+  }
+
+  @override
   int? get timeLength => data.timeLength;
   @override
   BlockConfigMixin get blockConfig => plPlayerController;
@@ -587,7 +598,8 @@ class VideoDetailController extends GetxController
   int get currPosInMilliseconds =>
       defaultST?.inMilliseconds ?? plPlayerController.positionInMilliseconds;
   @override
-  Future<void> seekTo(Duration duration) => plPlayerController.seekTo(duration);
+  Future<void> seekTo(Duration duration) =>
+      plPlayerController.seekTo(duration, fromBlock: true);
 
   @override
   Widget buildItem(Object item, Animation<double> animation) {
@@ -609,33 +621,28 @@ class VideoDetailController extends GetxController
                 onRemoveItem(listData.indexOf(item), item);
               }
             },
-            child: SearchText(
-              bgColor: theme.colorScheme.secondaryContainer.withValues(
-                alpha: 0.8,
-              ),
-              textColor: theme.colorScheme.onSecondaryContainer,
-              padding: const .symmetric(horizontal: 8, vertical: 4),
-              fontSize: 14,
-              text: item is SegmentModel
-                  ? '跳过: ${item.segmentType.shortTitle}'
-                  : '上次看到第${(item as int) + 1}P，点击跳转',
-              onTap: (_) {
-                if (item is int) {
-                  try {
-                    final part = ugcIntroCtr.videoDetail.value.pages![item];
-                    ugcIntroCtr.onChangeEpisode(part);
-                    SmartDialog.showToast('已跳至第${item + 1}P');
-                  } catch (e) {
-                    if (kDebugMode) debugPrint('$e');
-                    SmartDialog.showToast('跳转失败');
-                  }
-                  onRemoveItem(listData.indexOf(item), item);
-                } else if (item is SegmentModel) {
-                  onSkip(item);
-                  onRemoveItem(listData.indexOf(item), item);
-                }
-              },
-            ),
+            child: item is! int
+                ? skipCard(item)
+                : SearchText(
+                    bgColor: theme.colorScheme.secondaryContainer.withValues(
+                      alpha: 0.8,
+                    ),
+                    textColor: theme.colorScheme.onSecondaryContainer,
+                    padding: const .symmetric(horizontal: 8, vertical: 4),
+                    fontSize: 14,
+                    text: '上次看到第${item + 1}P，点击跳转',
+                    onTap: (_) {
+                      try {
+                        final part = ugcIntroCtr.videoDetail.value.pages![item];
+                        ugcIntroCtr.onChangeEpisode(part);
+                        SmartDialog.showToast('已跳至第${item + 1}P');
+                      } catch (e) {
+                        if (kDebugMode) debugPrint('$e');
+                        SmartDialog.showToast('跳转失败');
+                      }
+                      onRemoveItem(listData.indexOf(item), item);
+                    },
+                  ),
           ),
         ),
       ),
@@ -769,7 +776,7 @@ class VideoDetailController extends GetxController
   }) async {
     Duration? seek = defaultST ?? playedTime;
     if (seek == .zero) seek = null;
-    seek ??= getFirstSegment();
+    cancelBlockListener();
     await plPlayerController.setDataSource(
       isFileSource
           ? FileSource(
@@ -809,6 +816,7 @@ class VideoDetailController extends GetxController
     if (isClosed) return;
 
     if (plPlayerController.enableBlock) {
+      plPlayerController.onBlockSeek = manualBlockSeek;
       initSkip();
     }
 
@@ -1310,6 +1318,9 @@ class VideoDetailController extends GetxController
 
   @override
   void onClose() {
+    if (plPlayerController.onBlockSeek == manualBlockSeek) {
+      plPlayerController.onBlockSeek = null;
+    }
     cid.close();
     if (isFileSource) {
       cacheLocalProgress();

@@ -1,3 +1,4 @@
+import 'package:PiliPlus/models/common/sponsor_block/action_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/skip_type.dart';
 import 'package:PiliPlus/models_new/sponsor_block/segment_item.dart';
@@ -7,11 +8,13 @@ import 'package:PiliPlus/utils/storage_pref.dart';
 class SegmentModel implements Comparable<SegmentModel> {
   SegmentModel({
     required this.uuid,
+    this.action = ActionType.skip,
     required this.segmentType,
     required this.segment,
     required this.skipType,
   });
   final String uuid;
+  final ActionType action;
   final SegmentType segmentType;
   final (int, int) segment;
   final SkipType skipType;
@@ -37,6 +40,15 @@ class SegmentModel implements Comparable<SegmentModel> {
 
     return SegmentModel(
       uuid: model.uuid,
+      action: model.actionType == null
+          ? (segmentType == SegmentType.poi_highlight
+                ? ActionType.poi
+                : segment.isEq
+                ? ActionType.full
+                : segmentType == SegmentType.jumpscare
+                ? ActionType.mute
+                : ActionType.skip)
+          : ActionType.values.byName(model.actionType!),
       segmentType: segmentType,
       segment: segment,
       skipType: skipType,

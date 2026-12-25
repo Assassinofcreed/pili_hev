@@ -27,6 +27,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// 传入播放器控制器，监听播放进度，加载对应弹幕
 class PlDanmaku extends StatefulWidget {
+  final bool Function(String, int)? autoSkip;
   final int cid;
   final PlPlayerController playerController;
   final bool isPipMode;
@@ -38,6 +39,7 @@ class PlDanmaku extends StatefulWidget {
   const PlDanmaku({
     super.key,
     required this.cid,
+    this.autoSkip,
     required this.playerController,
     this.isPipMode = false,
     required this.isFullScreen,
@@ -221,6 +223,7 @@ class _PlDanmakuState extends State<PlDanmaku>
             );
           } catch (_) {}
         } else {
+          if (widget.autoSkip?.call(e.content, e.id.toInt()) == true) return;
           final displayCount = e.count > Pref.mergeDanmakuMarkThreshold
               ? e.count
               : null;
