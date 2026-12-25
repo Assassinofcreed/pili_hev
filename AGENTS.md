@@ -28,3 +28,10 @@
 - 规划和执行应使用同一个项目目录或能够看到同一份工作区状态的 checkout。
 - 新执行对话以当前代码和当前工作区状态为准，不要求恢复完整的规划聊天历史。
 - 规划对话中的历史方案属于对话工作上下文，不要求同步保存到项目文件。
+
+## Android 打包与安装
+
+- 本项目默认交付的 Android 正式版为 Liquid 液态玻璃版；正式打包必须使用 `tool/build_liquid_android.ps1`（该脚本会自动成对传入 `--dart-define=pili.liquid=true` 与 `--android-project-arg liquid=1`，并校验 `EnableImpeller=true` 与 V2 签名）。
+- 不要直接运行普通的 `flutter build apk --release` 来覆盖手机上的正式版，也不要在未明确要求时改用 `.\gradlew.bat :app:installDebug` 替代正式版交付；普通版与 Liquid 版共享 `com.example.piliplus` 包名，漏传 Liquid 参数会静默关闭液态玻璃并隐藏相关设置入口。
+- 仅在用户明确要求构建普通版（非 Liquid）或 Debug 调试包时，才使用普通构建命令。
+- 通过 `tool/build_liquid_android.ps1` 打包完成后，将脚本输出的 `build/app/outputs/flutter-apk/PiliPlus_android_<versionName>+<versionCode>_arm64-v8a.apk` 安装到已连接的 ADB 设备（若未检测到设备或用户明确跳过安装，则在回复中说明）。
