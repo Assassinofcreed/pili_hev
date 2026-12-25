@@ -1,5 +1,6 @@
 import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/style.dart';
+import 'package:PiliPlus/common/widgets/seamless_video_transition.dart';
 import 'package:PiliPlus/models/common/image_type.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
@@ -69,9 +70,10 @@ class NetworkImgLayer extends StatelessWidget {
     } else {
       memCacheHeight = height.cacheSize(context);
     }
-    return CachedNetworkImage(
+    final imageUrl = ImageUtils.thumbnailUrl(src, quality);
+    final image = CachedNetworkImage(
       gaplessPlayback: true,
-      imageUrl: ImageUtils.thumbnailUrl(src, quality),
+      imageUrl: imageUrl,
       width: width,
       height: height,
       memCacheWidth: memCacheWidth,
@@ -88,6 +90,21 @@ class NetworkImgLayer extends StatelessWidget {
           _placeholder(context, isEmote: isEmote, isAvatar: isAvatar),
       colorBlendMode: reduce ? BlendMode.modulate : null,
       color: reduce ? reduceLuxColor : null,
+    );
+    if (!SeamlessVideoCoverSource.matches(context, src!)) return image;
+    return SeamlessVideoCoverSource(
+      cover: src!,
+      provider: ResizeImage.resizeIfNeeded(
+        memCacheWidth,
+        memCacheHeight,
+        CachedNetworkImageProvider(imageUrl),
+      ),
+      imageSize: Size(width, height),
+      fit: fit,
+      alignment: alignment,
+      borderRadius: borderRadius,
+      tint: reduce ? reduceLuxColor : null,
+      child: image,
     );
   }
 

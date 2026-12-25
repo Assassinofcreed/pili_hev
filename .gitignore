@@ -164,6 +164,7 @@ test*
 !/test/common/widgets/nested_pop_scope_test.dart
 !/test/common/widgets/common_multi_select_count_test.dart
 !/test/common/widgets/main_orientation_scroll_test.dart
+!/test/common/widgets/seamless_video_cover_transition_test.dart
 !/test/http/
 /test/http/*
 !/test/http/user_later_delete_test.dart

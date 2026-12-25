@@ -26,6 +26,226 @@ final Curve seamlessVideoTransitionReverseCurve = _ColorOsSpringCurve.close;
 
 enum SeamlessTransitionMode { cardContainer, coverToPlayer }
 
+/// Connects a card's image to its transition source without another download.
+class SeamlessVideoCoverSource extends StatefulWidget {
+  const SeamlessVideoCoverSource({
+    super.key,
+    required this.cover,
+    required this.provider,
+    required this.imageSize,
+    required this.fit,
+    required this.alignment,
+    required this.borderRadius,
+    this.tint,
+    required this.child,
+  });
+
+  static bool matches(BuildContext context, String cover) =>
+      context
+          .dependOnInheritedWidgetOfExactType<_VideoCardSourceScope>()
+          ?.cover ==
+      cover;
+
+  final String cover;
+  final ImageProvider provider;
+  final Size imageSize;
+  final BoxFit fit;
+  final Alignment alignment;
+  final BorderRadius borderRadius;
+  final Color? tint;
+  final Widget child;
+
+  @override
+  State<SeamlessVideoCoverSource> createState() =>
+      _SeamlessVideoCoverSourceState();
+}
+
+class _SeamlessVideoCoverSourceState extends State<SeamlessVideoCoverSource> {
+  _SeamlessVideoCardSourceHostState? _host;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final host = context
+        .dependOnInheritedWidgetOfExactType<_VideoCardSourceScope>()
+        ?.host;
+    if (_host != host) {
+      _host?._covers.remove(this);
+      _host = host;
+      host?._covers.add(this);
+    }
+  }
+
+  @override
+  void dispose() {
+    _host?._covers.remove(this);
+    super.dispose();
+  }
+
+  Future<_VideoTransitionCover?> capture() async {
+    final source = widget;
+    final configuration = createLocalImageConfiguration(
+      context,
+      size: source.imageSize,
+    );
+    // Resolve only a decoded image. A pending image must not delay navigation.
+    final status = await source.provider.obtainCacheStatus(
+      configuration: configuration,
+      handleError: (_, _) {},
+    );
+    if (!mounted ||
+        source.provider != widget.provider ||
+        source.cover != widget.cover ||
+        status == null ||
+        status.pending ||
+        !(status.live || status.keepAlive)) {
+      return null;
+    }
+    final rect = _globalPaintRect(context);
+    if (rect == null) return null;
+
+    ui.Image? image;
+    final listener = ImageStreamListener(
+      (info, _) {
+        image ??= info.image.clone();
+        info.dispose();
+      },
+      onError: (_, _) {},
+    );
+    source.provider.resolve(configuration)
+      ..addListener(listener)
+      ..removeListener(listener);
+    final decoded = image;
+    return decoded == null
+        ? null
+        : _VideoTransitionCover(
+            image: decoded,
+            sourceRect: rect,
+            sourceFit: source.fit,
+            sourceAlignment: source.alignment,
+            sourceRadius: source.borderRadius,
+            tint: source.tint,
+          );
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+class _VideoTransitionCover {
+  const _VideoTransitionCover({
+    required this.image,
+    required this.sourceRect,
+    required this.sourceFit,
+    required this.sourceAlignment,
+    required this.sourceRadius,
+    required this.tint,
+  });
+
+  final ui.Image image;
+  final Rect sourceRect;
+  final BoxFit sourceFit;
+  final Alignment sourceAlignment;
+  final BorderRadius sourceRadius;
+  final Color? tint;
+
+  Size get imageSize => Size(image.width.toDouble(), image.height.toDouble());
+
+  BoxFit playerFit(Size size) =>
+      size.height > size.width && image.width > image.height
+      ? BoxFit.contain
+      : BoxFit.cover;
+
+  Widget playerImage(Size size, Animation<double>? opacity) => RawImage(
+    image: image,
+    fit: playerFit(size),
+    color: tint,
+    colorBlendMode: tint == null ? null : BlendMode.modulate,
+    filterQuality: FilterQuality.low,
+    opacity: opacity,
+  );
+}
+
+class _VideoCoverFlightPainter extends CustomPainter {
+  const _VideoCoverFlightPainter(this.cover, this.target, this.progress);
+
+  final _VideoTransitionCover cover;
+  final Rect target;
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final source = cover.sourceRect;
+    final imageRect = Offset.zero & cover.imageSize;
+    final start = applyBoxFit(cover.sourceFit, cover.imageSize, source.size);
+    final end = applyBoxFit(
+      cover.playerFit(target.size),
+      cover.imageSize,
+      target.size,
+    );
+    final crop = Rect.lerp(
+      cover.sourceAlignment.inscribe(start.source, imageRect),
+      Alignment.center.inscribe(end.source, imageRect),
+      progress,
+    )!;
+    final destination = Rect.lerp(
+      cover.sourceAlignment.inscribe(start.destination, source),
+      Alignment.center.inscribe(end.destination, target),
+      progress,
+    )!;
+    final bounds = Rect.lerp(source, target, progress)!;
+    final radius = BorderRadius.lerp(
+      cover.sourceRadius,
+      BorderRadius.zero,
+      progress,
+    )!;
+    final tint = cover.tint;
+    canvas
+      ..save()
+      ..clipRRect(radius.toRRect(bounds));
+    if (destination != bounds) {
+      canvas.drawRect(bounds, Paint()..color = Colors.black);
+    }
+    canvas
+      ..drawImageRect(
+        cover.image,
+        crop,
+        destination,
+        Paint()
+          ..filterQuality = FilterQuality.low
+          ..colorFilter = tint == null
+              ? null
+              : ui.ColorFilter.mode(tint, BlendMode.modulate),
+      )
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_VideoCoverFlightPainter oldDelegate) =>
+      oldDelegate.cover != cover ||
+      oldDelegate.target != target ||
+      oldDelegate.progress != progress;
+}
+
+class _MovingVideoCover extends InheritedWidget {
+  const _MovingVideoCover({required super.child});
+
+  @override
+  bool updateShouldNotify(_MovingVideoCover oldWidget) => false;
+}
+
+class _VideoEntryClipper extends CustomClipper<RRect> {
+  const _VideoEntryClipper(this.clip);
+
+  final RRect clip;
+
+  @override
+  RRect getClip(Size size) => clip;
+
+  @override
+  bool shouldReclip(_VideoEntryClipper oldClipper) => oldClipper.clip != clip;
+}
+
 final class _ColorOsSpringCurve extends Curve {
   _ColorOsSpringCurve._({
     required SpringDescription description,
@@ -210,7 +430,10 @@ class SeamlessVideoPageRoute<T> extends GetPageRoute<T> {
         : MediaQuery.viewPaddingOf(context).top;
     final shortestSide = screenSize.shortestSide;
     final minVideoHeight = shortestSide / Style.aspectRatio16x9;
-    final maxVideoHeight = math.max(screenSize.longestSide * 0.65, shortestSide);
+    final maxVideoHeight = math.max(
+      screenSize.longestSide * 0.65,
+      shortestSide,
+    );
     final playerHeight =
         resolvedPlayerHeight != null && resolvedPlayerHeight > 0
         ? resolvedPlayerHeight
@@ -229,6 +452,7 @@ class SeamlessVideoPageRoute<T> extends GetPageRoute<T> {
     child: KeyedSubtree(key: _pageSubtreeKey, child: child),
     builder: (context, child) {
       if (animation.status == AnimationStatus.completed) {
+        _lastVisualProgress = 1;
         if (secondaryAnimation.status == AnimationStatus.dismissed) {
           return child!;
         }
@@ -266,6 +490,51 @@ class SeamlessVideoPageRoute<T> extends GetPageRoute<T> {
 
       final bgProgress = Curves.easeOut.transform(p);
       final scrimAlpha = 0.22 * bgProgress;
+
+      if (transition != null && !transition.arrival.isCompleted) {
+        if (useFallback) {
+          return FadeTransition(opacity: animation, child: child!);
+        }
+        final target =
+            transition.entryPlayerRect ??
+            _resolveTargetPlayerRect(context, screenSize);
+        final Widget page;
+        if (transition.mode == SeamlessTransitionMode.cardContainer) {
+          final rect = Rect.lerp(transition.sourceRect!, screenRect, p)!;
+          final radius = _lerpContainerRadius(
+            transition.borderRadius,
+            _colorOsScreenCornerRadius,
+            p,
+            false,
+          );
+          page = ClipRRect(
+            clipper: _VideoEntryClipper(radius.toRRect(rect)),
+            child: child!,
+          );
+        } else {
+          final opacity = Curves.easeOut.transform(
+            ((p - 0.06) / 0.44).clamp(0.0, 1.0),
+          );
+          page = Opacity(opacity: opacity, child: child!);
+        }
+        return IgnorePointer(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _buildBackgroundScrim(scrimAlpha),
+              // The page's copy becomes visible as soon as this layer leaves.
+              _MovingVideoCover(child: page),
+              CustomPaint(
+                painter: _VideoCoverFlightPainter(
+                  transition.entryCover,
+                  target,
+                  p,
+                ),
+              ),
+            ],
+          ),
+        );
+      }
 
       if (useFallback) {
         if (!isReversing) {
@@ -513,12 +782,11 @@ class SeamlessVideoPageRoute<T> extends GetPageRoute<T> {
       transitionTag,
       true,
     );
-    return super.didPush()
-      ..then<void>((_) {
-        SeamlessVideoTransitionCoordinator.instance
-          ..setSourceHidden(transitionTag, false)
-          ..markArrived(transitionTag);
-      });
+    return super.didPush()..then<void>((_) {
+      SeamlessVideoTransitionCoordinator.instance
+        ..setSourceHidden(transitionTag, false)
+        ..markArrived(transitionTag);
+    });
   }
 
   @override
@@ -657,6 +925,8 @@ final class SeamlessVideoTransitionCoordinator {
     }
 
     _preparing = true;
+    _VideoTransitionCover? entryCover;
+    ui.Image? snapshot;
     try {
       final isPointerFresh =
           _lastPointerWallTime != null &&
@@ -679,9 +949,14 @@ final class SeamlessVideoTransitionCoordinator {
         _debugLog('prepare: selected source stopped painting');
         return null;
       }
-      final snapshot = await source.capture();
+      entryCover = await source.captureCover(cover, anchor);
+      if (entryCover == null ||
+          !source.mounted ||
+          source.widget.cover != cover) {
+        return null;
+      }
+      snapshot = await source.capture();
       if (snapshot == null || !source.mounted || source.widget.cover != cover) {
-        snapshot?.dispose();
         _debugLog(
           snapshot == null
               ? 'prepare: source snapshot failed'
@@ -690,8 +965,7 @@ final class SeamlessVideoTransitionCoordinator {
         return null;
       }
       final currentRect = source.globalPaintRect;
-      if (currentRect == null) {
-        snapshot.dispose();
+      if (currentRect == null || currentRect != sourceRect) {
         _debugLog('prepare: source stopped painting during capture');
         return null;
       }
@@ -712,10 +986,15 @@ final class SeamlessVideoTransitionCoordinator {
         borderRadius: source.widget.borderRadius,
         cardSurfaceColor: cardSurfaceColor,
         snapshot: snapshot,
+        entryCover: entryCover,
         source: source,
       );
+      snapshot = null;
+      entryCover = null;
       return tag;
     } finally {
+      snapshot?.dispose();
+      entryCover?.image.dispose();
       _preparing = false;
     }
   }
@@ -733,10 +1012,40 @@ final class SeamlessVideoTransitionCoordinator {
   ValueListenable<bool>? isReturning(String? tag) =>
       _activeTransitions[tag]?.isReturning;
 
-  SeamlessTransitionMode? modeFor(String? tag) =>
-      _activeTransitions[tag]?.mode;
+  SeamlessTransitionMode? modeFor(String? tag) => _activeTransitions[tag]?.mode;
 
-  ui.Image? snapshotFor(String? tag) => _activeTransitions[tag]?.snapshot;
+  bool hasEntryCover(String? tag) => _activeTransitions.containsKey(tag);
+
+  void updateEntryPlayerRect(String? tag, Rect rect) {
+    if (!rect.isFinite || rect.isEmpty) return;
+    _activeTransitions[tag]?.entryPlayerRect = rect;
+  }
+
+  Widget entryCoverImage(
+    BuildContext context,
+    String? tag,
+    Size size, {
+    Animation<double>? opacity,
+    VoidCallback? onPlay,
+  }) {
+    final cover = _activeTransitions[tag]?.entryCover;
+    if (cover == null ||
+        context.dependOnInheritedWidgetOfExactType<_MovingVideoCover>() !=
+            null) {
+      return const SizedBox.expand();
+    }
+    final image = cover.playerImage(size, opacity);
+    final poster = opacity == null && cover.playerFit(size) == BoxFit.contain
+        ? ColoredBox(color: Colors.black, child: image)
+        : image;
+    return onPlay == null
+        ? IgnorePointer(child: poster)
+        : GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onPlay,
+            child: poster,
+          );
+  }
 
   void updatePlayerHeight(String? tag, double height) {
     if (tag == null || height <= 0) return;
@@ -775,11 +1084,14 @@ final class SeamlessVideoTransitionCoordinator {
     }
     transition.isReturning.dispose();
     final snapshot = transition.snapshot;
+    final entryCover = transition.entryCover.image;
     if (disposeImmediately) {
       snapshot.dispose();
+      entryCover.dispose();
     } else {
       SchedulerBinding.instance.addPostFrameCallback((_) {
         snapshot.dispose();
+        entryCover.dispose();
       });
     }
   }
@@ -899,6 +1211,7 @@ final class _ActiveSeamlessVideoTransition {
     required this.borderRadius,
     required this.cardSurfaceColor,
     required this.snapshot,
+    required this.entryCover,
     required this.source,
   });
 
@@ -911,6 +1224,8 @@ final class _ActiveSeamlessVideoTransition {
   final BorderRadius borderRadius;
   final Color cardSurfaceColor;
   final ui.Image snapshot;
+  final _VideoTransitionCover entryCover;
+  Rect? entryPlayerRect;
   final Completer<void> arrival = Completer<void>();
   final ValueNotifier<bool> isReturning = ValueNotifier(false);
   _SeamlessVideoCardSourceHostState? source;
@@ -967,11 +1282,57 @@ class _SeamlessVideoCardSourceHost extends StatefulWidget {
       _SeamlessVideoCardSourceHostState();
 }
 
+class _VideoCardSourceScope extends InheritedWidget {
+  const _VideoCardSourceScope({
+    required this.cover,
+    required this.host,
+    required super.child,
+  });
+
+  final String cover;
+  final _SeamlessVideoCardSourceHostState host;
+
+  @override
+  bool updateShouldNotify(_VideoCardSourceScope oldWidget) =>
+      oldWidget.cover != cover || oldWidget.host != host;
+}
+
 class _SeamlessVideoCardSourceHostState
     extends State<_SeamlessVideoCardSourceHost> {
   final _captureKey = GlobalKey();
   final _hidden = ValueNotifier<bool>(false);
+  final _covers = <_SeamlessVideoCoverSourceState>{};
   Timer? _unhideFailsafeTimer;
+
+  Future<_VideoTransitionCover?> captureCover(
+    String cover,
+    Offset? anchor,
+  ) async {
+    final covers = _covers
+        .where(
+          (candidate) => candidate.mounted && candidate.widget.cover == cover,
+        )
+        .toList();
+    if (anchor != null) {
+      final index = covers.indexWhere(
+        (candidate) =>
+            _globalPaintRect(candidate.context)?.contains(anchor) ?? false,
+      );
+      if (index > 0) covers.insert(0, covers.removeAt(index));
+    }
+    for (final candidate in covers) {
+      if (!candidate.mounted || candidate.widget.cover != cover) continue;
+      try {
+        final captured = await candidate.capture();
+        if (captured != null) return captured;
+      } catch (error) {
+        SeamlessVideoTransitionCoordinator._debugLog(
+          'cover capture failed: $error',
+        );
+      }
+    }
+    return null;
+  }
 
   Future<ui.Image?> capture() async {
     if (globalPaintRect == null) {
@@ -1008,32 +1369,7 @@ class _SeamlessVideoCardSourceHostState
     }
   }
 
-  Rect? get globalPaintRect {
-    final renderObject = context.findRenderObject();
-    if (renderObject is! RenderBox ||
-        !renderObject.attached ||
-        !renderObject.hasSize) {
-      return null;
-    }
-    try {
-      RenderObject child = renderObject;
-      RenderObject? parent = child.parent;
-      while (parent != null) {
-        if (!parent.paintsChild(child)) {
-          return null;
-        }
-        child = parent;
-        parent = parent.parent;
-      }
-      final rect = MatrixUtils.transformRect(
-        renderObject.getTransformTo(null),
-        Offset.zero & renderObject.size,
-      );
-      return rect.isFinite && !rect.isEmpty ? rect : null;
-    } catch (_) {
-      return null;
-    }
-  }
+  Rect? get globalPaintRect => _globalPaintRect(context);
 
   void _setHidden(bool hidden) {
     _unhideFailsafeTimer?.cancel();
@@ -1086,7 +1422,14 @@ class _SeamlessVideoCardSourceHostState
           ._recordSourcePointerDown(this, event),
       child: ValueListenableBuilder<bool>(
         valueListenable: _hidden,
-        child: RepaintBoundary(key: _captureKey, child: widget.child),
+        child: RepaintBoundary(
+          key: _captureKey,
+          child: _VideoCardSourceScope(
+            cover: widget.cover,
+            host: this,
+            child: widget.child,
+          ),
+        ),
         builder: (context, hidden, child) => Visibility(
           visible: !hidden,
           maintainSize: true,
@@ -1096,5 +1439,30 @@ class _SeamlessVideoCardSourceHostState
         ),
       ),
     );
+  }
+}
+
+Rect? _globalPaintRect(BuildContext context) {
+  final renderObject = context.findRenderObject();
+  if (renderObject is! RenderBox ||
+      !renderObject.attached ||
+      !renderObject.hasSize) {
+    return null;
+  }
+  try {
+    RenderObject child = renderObject;
+    RenderObject? parent = child.parent;
+    while (parent != null) {
+      if (!parent.paintsChild(child)) return null;
+      child = parent;
+      parent = parent.parent;
+    }
+    final rect = MatrixUtils.transformRect(
+      renderObject.getTransformTo(null),
+      Offset.zero & renderObject.size,
+    );
+    return rect.isFinite && !rect.isEmpty ? rect : null;
+  } catch (_) {
+    return null;
   }
 }
