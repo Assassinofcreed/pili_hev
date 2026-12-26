@@ -4,6 +4,7 @@ import 'package:PiliPlus/common/widgets/appbar/appbar.dart';
 import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
 import 'package:PiliPlus/common/widgets/gesture/horizontal_drag_gesture_recognizer.dart';
 import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
+import 'package:PiliPlus/common/widgets/route_transition_coordinator.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart'
     show tabBarScrollPhysics;
@@ -67,7 +68,12 @@ class _LaterPageState extends State<LaterPage>
       currCtr().scrollController.animToTop();
     }
     if (actions.contains(MainTabAction.refresh)) {
+      if (RouteTransitionCoordinator.instance.isTransitioning) {
+        await RouteTransitionCoordinator.instance.waitForTransitionEnd();
+        if (!mounted) return;
+      }
       await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
       final controller = currCtr();
       if (!controller.isLoading) {
         await controller.showRefresh();

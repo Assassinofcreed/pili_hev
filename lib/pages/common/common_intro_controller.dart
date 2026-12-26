@@ -1,5 +1,6 @@
-import 'dart:async' show FutureOr, Timer;
+import 'dart:async' show FutureOr, Timer, unawaited;
 
+import 'package:PiliPlus/common/widgets/route_transition_coordinator.dart';
 import 'package:PiliPlus/http/fav.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/user.dart';
@@ -111,7 +112,17 @@ abstract class CommonIntroController extends GetxController
     );
 
     queryVideoIntro();
-    startTimer();
+    if (RouteTransitionCoordinator.instance.isTransitioning) {
+      unawaited(
+        RouteTransitionCoordinator.instance.waitForTransitionEnd().then((_) {
+          if (!isClosed) {
+            startTimer();
+          }
+        }),
+      );
+    } else {
+      startTimer();
+    }
   }
 
   void startTimer() {

@@ -12,56 +12,60 @@ class MediaPgcSkeleton extends StatefulWidget {
 class _MediaPgcSkeletonState extends State<MediaPgcSkeleton> {
   @override
   Widget build(BuildContext context) {
-    final bgColor = ColorScheme.of(context).onInverseSurface;
     return Skeleton(
-      child: Padding(
-        padding: const .symmetric(horizontal: Style.safeSpace, vertical: 5),
-        child: Row(
-          children: [
-            Container(
-              width: 111,
-              height: 148,
-              decoration: BoxDecoration(
-                borderRadius: const .all(Radius.circular(6)),
-                color: bgColor,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: SizedBox(
-                height: 148,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      color: bgColor,
-                      width: 200,
-                      height: 20,
-                      margin: const EdgeInsets.only(bottom: 15),
-                    ),
-                    Container(
-                      color: bgColor,
-                      width: 150,
-                      height: 13,
-                      margin: const EdgeInsets.only(bottom: 5),
-                    ),
-                    Container(
-                      color: bgColor,
-                      width: 150,
-                      height: 13,
-                      margin: const EdgeInsets.only(bottom: 5),
-                    ),
-                    Container(
-                      color: bgColor,
-                      width: 150,
-                      height: 13,
-                    ),
-                  ],
+      child: Builder(
+        builder: (context) {
+          final bgColor = Skeleton.colorOf(context);
+          return Padding(
+            padding: const .symmetric(horizontal: Style.safeSpace, vertical: 5),
+            child: Row(
+              children: [
+                Container(
+                  width: 111,
+                  height: 148,
+                  decoration: BoxDecoration(
+                    borderRadius: const .all(Radius.circular(6)),
+                    color: bgColor,
+                  ),
                 ),
-              ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: SizedBox(
+                    height: 148,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          color: bgColor,
+                          width: 200,
+                          height: 20,
+                          margin: const EdgeInsets.only(bottom: 15),
+                        ),
+                        Container(
+                          color: bgColor,
+                          width: 150,
+                          height: 13,
+                          margin: const EdgeInsets.only(bottom: 5),
+                        ),
+                        Container(
+                          color: bgColor,
+                          width: 150,
+                          height: 13,
+                          margin: const EdgeInsets.only(bottom: 5),
+                        ),
+                        Container(
+                          color: bgColor,
+                          width: 150,
+                          height: 13,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }

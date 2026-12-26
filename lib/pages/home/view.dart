@@ -2,6 +2,7 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/custom_height_widget.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
+import 'package:PiliPlus/common/widgets/route_transition_coordinator.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show tabBarView;
 import 'package:PiliPlus/pages/common/common_page.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
@@ -53,6 +54,11 @@ class _HomePageState extends CommonPageState<HomePage>
         feedBack();
         if (!_homeController.tabController.indexIsChanging) {
           _homeController.animateToTop();
+        } else {
+          RouteTransitionCoordinator.instance.trackAnimation(
+            _homeController.tabController,
+            _homeController.tabController.animation,
+          );
         }
       }
 

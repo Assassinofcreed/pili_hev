@@ -83,10 +83,13 @@ class _MainAppState extends PopScopeState<MainApp>
   @override
   void didPopNext() {
     addObserverMobile(this);
-    _mainController
-      ..checkUnreadDynamic()
-      ..checkDefaultSearch(true)
-      ..checkUnread(_mainController.useBottomNav);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _mainController
+        ..checkUnreadDynamic()
+        ..checkDefaultSearch(true)
+        ..checkUnread(_mainController.useBottomNav);
+    });
     super.didPopNext();
   }
 
@@ -279,7 +282,15 @@ class _MainAppState extends PopScopeState<MainApp>
     return bottomNav;
   }
 
-  Widget _sideBar() => PiliGlassRail(child: _sideBarContent());
+  Widget _sideBar() => PiliGlassRail(
+    margin: const EdgeInsets.fromLTRB(
+      PiliGlass.railGap,
+      PiliGlassSidebarPageHeader.verticalMargin,
+      PiliGlass.railGap,
+      PiliGlass.railGap,
+    ),
+    child: _sideBarContent(),
+  );
 
   Widget _sideBarContent() {
     if (_mainController.navigationBars.isNotEmpty) {
@@ -361,7 +372,10 @@ class _MainAppState extends PopScopeState<MainApp>
     }
     return Container(
       width: PiliGlass.navigationRailWidth,
-      margin: .only(top: 12 + _padding.top, left: _padding.left),
+      margin: .only(
+        top: 12 + (PiliGlass.enabled ? 0 : _padding.top),
+        left: _padding.left,
+      ),
       child: userAndSearchVertical(),
     );
   }

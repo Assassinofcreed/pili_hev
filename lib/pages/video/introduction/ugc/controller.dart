@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:math';
 
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
+import 'package:PiliPlus/common/widgets/route_transition_coordinator.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show ReloadMixin;
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/constants.dart';
@@ -96,13 +97,30 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
   // 获取视频简介&分p
   @override
   Future<void> queryVideoIntro() async {
-    queryVideoTags();
+    if (RouteTransitionCoordinator.instance.isTransitioning) {
+      unawaited(
+        RouteTransitionCoordinator.instance.waitForTransitionEnd().then((_) {
+          if (!isClosed) {
+            queryVideoTags();
+          }
+        }),
+      );
+    } else {
+      queryVideoTags();
+    }
     final LoadingState<VideoDetailData> res;
     try {
       res = await VideoHttp.videoIntro(bvid: bvid);
     } catch (_) {
-      status.value = false;
+      if (!isClosed) {
+        status.value = false;
+      }
       return;
+    }
+    if (isClosed) return;
+    if (RouteTransitionCoordinator.instance.isTransitioning) {
+      await RouteTransitionCoordinator.instance.waitForTransitionEnd();
+      if (isClosed) return;
     }
     if (res case Success(:final response)) {
       if (response.redirectUrl != null &&

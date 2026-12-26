@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:PiliPlus/common/style.dart';
+import 'package:PiliPlus/common/widgets/route_transition_coordinator.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter/foundation.dart'
     show
@@ -16,6 +17,7 @@ import 'package:flutter/physics.dart' show SpringDescription, SpringSimulation;
 import 'package:flutter/rendering.dart'
     show RenderBox, RenderObject, RenderRepaintBoundary;
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:get/get_navigation/src/routes/default_route.dart';
 
 const seamlessVideoTransitionDuration = Duration(milliseconds: 420);
@@ -167,11 +169,17 @@ class _VideoTransitionCover {
 }
 
 class _VideoCoverFlightPainter extends CustomPainter {
-  const _VideoCoverFlightPainter(this.cover, this.target, this.progress);
+  const _VideoCoverFlightPainter(
+    this.cover,
+    this.target,
+    this.progress, {
+    this.clipSourceRadius = true,
+  });
 
   final _VideoTransitionCover cover;
   final Rect target;
   final double progress;
+  final bool clipSourceRadius;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -194,15 +202,18 @@ class _VideoCoverFlightPainter extends CustomPainter {
       progress,
     )!;
     final bounds = Rect.lerp(source, target, progress)!;
-    final radius = BorderRadius.lerp(
-      cover.sourceRadius,
-      BorderRadius.zero,
-      progress,
-    )!;
     final tint = cover.tint;
-    canvas
-      ..save()
-      ..clipRRect(radius.toRRect(bounds));
+    canvas.save();
+    if (clipSourceRadius) {
+      final radius = BorderRadius.lerp(
+        cover.sourceRadius,
+        BorderRadius.zero,
+        progress,
+      )!;
+      canvas.clipRRect(radius.toRRect(bounds));
+    } else {
+      canvas.clipRect(bounds);
+    }
     if (destination != bounds) {
       canvas.drawRect(bounds, Paint()..color = Colors.black);
     }
@@ -224,15 +235,51 @@ class _VideoCoverFlightPainter extends CustomPainter {
   bool shouldRepaint(_VideoCoverFlightPainter oldDelegate) =>
       oldDelegate.cover != cover ||
       oldDelegate.target != target ||
-      oldDelegate.progress != progress;
+      oldDelegate.progress != progress ||
+      oldDelegate.clipSourceRadius != clipSourceRadius;
 }
 
 class _MovingVideoCover extends InheritedWidget {
-  const _MovingVideoCover({required super.child});
+  const _MovingVideoCover({
+    this.hidePlayerBackdrop = false,
+    this.entryOpacity = 1.0,
+    required super.child,
+  });
+
+  final bool hidePlayerBackdrop;
+  final double entryOpacity;
 
   @override
-  bool updateShouldNotify(_MovingVideoCover oldWidget) => false;
+  bool updateShouldNotify(_MovingVideoCover oldWidget) =>
+      oldWidget.hidePlayerBackdrop != hidePlayerBackdrop ||
+      oldWidget.entryOpacity != entryOpacity;
 }
+
+class _SeamlessTransitionStatusBarScope extends InheritedWidget {
+  const _SeamlessTransitionStatusBarScope({
+    required this.useDarkStatusBarStyle,
+    required super.child,
+  });
+
+  final bool useDarkStatusBarStyle;
+
+  @override
+  bool updateShouldNotify(_SeamlessTransitionStatusBarScope oldWidget) =>
+      oldWidget.useDarkStatusBarStyle != useDarkStatusBarStyle;
+}
+
+SystemUiOverlayStyle _darkStatusBarOverlayStyle(BuildContext context) =>
+    SystemUiOverlayStyle(
+      statusBarBrightness: Brightness.dark,
+      statusBarIconBrightness: Brightness.light,
+      statusBarColor: Colors.transparent,
+      systemStatusBarContrastEnforced: false,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarIconBrightness:
+          Theme.of(context).brightness == Brightness.dark
+          ? Brightness.light
+          : Brightness.dark,
+    );
 
 class _VideoEntryClipper extends CustomClipper<RRect> {
   const _VideoEntryClipper(this.clip);
@@ -297,46 +344,53 @@ final class _ColorOsSpringCurve extends Curve {
   }
 }
 
-const double _colorOsScreenCornerRadius = 38.0;
+const double _fallbackScreenCornerRadius = 38.0;
+
+BorderRadius _resolveScreenCornerRadius(BuildContext context) {
+  final mqRadii = MediaQuery.maybeDisplayCornerRadiiOf(context);
+  final view = View.maybeOf(context);
+  final mqDpr = MediaQuery.maybeDevicePixelRatioOf(context);
+  if (mqRadii != null) {
+    if (view != null &&
+        view.displayCornerRadii != null &&
+        mqDpr != null &&
+        mqDpr > 0 &&
+        view.devicePixelRatio > 0 &&
+        (mqDpr - view.devicePixelRatio).abs() > 0.001) {
+      final scale = view.devicePixelRatio / mqDpr;
+      return BorderRadius.only(
+        topLeft: mqRadii.topLeft * scale,
+        topRight: mqRadii.topRight * scale,
+        bottomRight: mqRadii.bottomRight * scale,
+        bottomLeft: mqRadii.bottomLeft * scale,
+      );
+    }
+    return mqRadii;
+  }
+  final raw = view?.displayCornerRadii;
+  if (raw != null) {
+    final dpr = (mqDpr != null && mqDpr > 0)
+        ? mqDpr
+        : (view!.devicePixelRatio > 0 ? view.devicePixelRatio : 1.0);
+    return BorderRadius.only(
+      topLeft: Radius.circular(raw.topLeft / dpr),
+      topRight: Radius.circular(raw.topRight / dpr),
+      bottomRight: Radius.circular(raw.bottomRight / dpr),
+      bottomLeft: Radius.circular(raw.bottomLeft / dpr),
+    );
+  }
+  return const BorderRadius.all(Radius.circular(_fallbackScreenCornerRadius));
+}
 
 BorderRadius _lerpContainerRadius(
   BorderRadius source,
-  double screenCornerRadius,
+  BorderRadius screenRadius,
   double p,
-  bool isReversing,
-) {
-  final screenRadius = BorderRadius.all(Radius.circular(screenCornerRadius));
-  if (!isReversing) {
-    if (p <= 0.25) {
-      return BorderRadius.lerp(
-        source,
-        screenRadius,
-        (p / 0.25).clamp(0.0, 1.0),
-      )!;
-    }
-    if (p < 0.82) {
-      return screenRadius;
-    }
-    return BorderRadius.lerp(
-      screenRadius,
-      BorderRadius.zero,
-      ((p - 0.82) / 0.18).clamp(0.0, 1.0),
-    )!;
-  }
-
-  if (p >= 0.92) {
-    return BorderRadius.lerp(
-      BorderRadius.zero,
-      screenRadius,
-      ((1.0 - p) / 0.08).clamp(0.0, 1.0),
-    )!;
-  }
-  return BorderRadius.lerp(
-    source,
-    screenRadius,
-    (p / 0.92).clamp(0.0, 1.0),
-  )!;
-}
+) => BorderRadius.lerp(
+  source,
+  screenRadius,
+  Curves.easeOutCubic.transform(p.clamp(0.0, 1.0)),
+)!;
 
 class SeamlessVideoPageRoute<T> extends GetPageRoute<T> {
   SeamlessVideoPageRoute({
@@ -351,6 +405,7 @@ class SeamlessVideoPageRoute<T> extends GetPageRoute<T> {
 
   final String transitionTag;
   final GlobalKey _pageSubtreeKey = GlobalKey();
+  final ValueNotifier<bool> _underlyingOccluded = ValueNotifier<bool>(false);
 
   double _lastVisualProgress = 0.0;
   double? _reverseStartAnimValue;
@@ -366,7 +421,47 @@ class SeamlessVideoPageRoute<T> extends GetPageRoute<T> {
       seamlessVideoTransitionReverseDuration;
 
   @override
-  DelegatedTransitionBuilder? get delegatedTransition => null;
+  DelegatedTransitionBuilder? get delegatedTransition =>
+      (
+        BuildContext context,
+        Animation<double> animation,
+        Animation<double> secondaryAnimation,
+        bool allowSnapshotting,
+        Widget? child,
+      ) => OccludableRouteChild(
+        occluded: _underlyingOccluded,
+        child: child,
+      );
+
+  void _syncUnderlyingOcclusion() {
+    final ctrl = controller;
+    if (ctrl == null || ctrl.status != AnimationStatus.forward) {
+      if (_underlyingOccluded.value) {
+        _underlyingOccluded.value = false;
+      }
+      return;
+    }
+    final transition = SeamlessVideoTransitionCoordinator
+        .instance
+        ._activeTransitions[transitionTag];
+    if (transition == null ||
+        transition.arrival.isCompleted ||
+        transition.mode != SeamlessTransitionMode.coverToPlayer ||
+        transition.useFallback) {
+      if (_underlyingOccluded.value) {
+        _underlyingOccluded.value = false;
+      }
+      return;
+    }
+    final p = _ColorOsSpringCurve.open.transform(ctrl.value.clamp(0.0, 1.0));
+    final opacity = Curves.easeOut.transform(
+      ((p - 0.06) / 0.54).clamp(0.0, 1.0),
+    );
+    final next = opacity >= 0.999;
+    if (_underlyingOccluded.value != next) {
+      _underlyingOccluded.value = next;
+    }
+  }
 
   void _handleAnimationStatus(AnimationStatus status) {
     final coordinator = SeamlessVideoTransitionCoordinator.instance;
@@ -374,12 +469,17 @@ class SeamlessVideoPageRoute<T> extends GetPageRoute<T> {
       case AnimationStatus.forward:
         _unhideScheduledOnReturn = false;
         coordinator.setSourceHidden(transitionTag, true);
+        RouteTransitionCoordinator.instance.trackRoute(this);
       case AnimationStatus.reverse:
         _unhideScheduledOnReturn = false;
+        _underlyingOccluded.value = false;
         coordinator.setSourceHidden(transitionTag, true);
+        RouteTransitionCoordinator.instance.trackRoute(this);
       case AnimationStatus.completed:
       case AnimationStatus.dismissed:
+        _underlyingOccluded.value = false;
         coordinator.setSourceHidden(transitionTag, false);
+        RouteTransitionCoordinator.instance.untrack(this);
     }
   }
 
@@ -498,32 +598,132 @@ class SeamlessVideoPageRoute<T> extends GetPageRoute<T> {
         final target =
             transition.entryPlayerRect ??
             _resolveTargetPlayerRect(context, screenSize);
-        final Widget page;
+        final bounds = Rect.lerp(transition.entryCover.sourceRect, target, p)!;
         if (transition.mode == SeamlessTransitionMode.cardContainer) {
           final rect = Rect.lerp(transition.sourceRect!, screenRect, p)!;
           final radius = _lerpContainerRadius(
             transition.borderRadius,
-            _colorOsScreenCornerRadius,
+            _resolveScreenCornerRadius(context),
             p,
-            false,
           );
-          page = ClipRRect(
-            clipper: _VideoEntryClipper(radius.toRRect(rect)),
-            child: child!,
+          final isStackedTarget =
+              target.left <= 0.5 && (screenSize.width - target.right).abs() <= 0.5;
+          final darkStatusBarStyle = _darkStatusBarOverlayStyle(context);
+          final Widget clippedCard;
+          if (isStackedTarget) {
+            final dy = math.max(
+              bounds.bottom - target.bottom,
+              rect.bottom - screenSize.height,
+            );
+            final headerBottom = math.max(rect.top, bounds.bottom);
+            clippedCard = ClipRRect(
+              clipper: _VideoEntryClipper(radius.toRRect(rect)),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Transform.translate(
+                    offset: Offset(0, dy),
+                    child: _MovingVideoCover(child: child!),
+                  ),
+                  Positioned.fromRect(
+                    rect: Rect.fromLTRB(
+                      rect.left,
+                      rect.top,
+                      rect.right,
+                      headerBottom,
+                    ),
+                    child: const ColoredBox(color: Colors.black),
+                  ),
+                  if (target.top > 0 && bounds.top > rect.top)
+                    Positioned.fromRect(
+                      rect: Rect.fromLTRB(
+                        rect.left,
+                        rect.top,
+                        rect.right,
+                        bounds.top,
+                      ),
+                      child: AnnotatedRegion<SystemUiOverlayStyle>(
+                        value: darkStatusBarStyle,
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  // The page's copy becomes visible as soon as this layer leaves.
+                  CustomPaint(
+                    painter: _VideoCoverFlightPainter(
+                      transition.entryCover,
+                      target,
+                      p,
+                      clipSourceRadius: false,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          } else {
+            final topBarStripHeight = p * target.top;
+            clippedCard = ClipRRect(
+              clipper: _VideoEntryClipper(radius.toRRect(rect)),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _MovingVideoCover(
+                    hidePlayerBackdrop: true,
+                    child: child!,
+                  ),
+                  if (topBarStripHeight > 0)
+                    Positioned.fromRect(
+                      rect: Rect.fromLTRB(
+                        rect.left,
+                        rect.top,
+                        rect.right,
+                        rect.top + topBarStripHeight,
+                      ),
+                      child: AnnotatedRegion<SystemUiOverlayStyle>(
+                        value: darkStatusBarStyle,
+                        child: const ColoredBox(color: Colors.black),
+                      ),
+                    ),
+                  // The page's copy becomes visible as soon as this layer leaves.
+                  CustomPaint(
+                    painter: _VideoCoverFlightPainter(
+                      transition.entryCover,
+                      target,
+                      p,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
+          return IgnorePointer(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _buildBackgroundScrim(scrimAlpha),
+                clippedCard,
+              ],
+            ),
           );
-        } else {
-          final opacity = Curves.easeOut.transform(
-            ((p - 0.06) / 0.44).clamp(0.0, 1.0),
-          );
-          page = Opacity(opacity: opacity, child: child!);
         }
+        final opacity = Curves.easeOut.transform(
+          ((p - 0.06) / 0.54).clamp(0.0, 1.0),
+        );
+        final scopedEntry = _SeamlessTransitionStatusBarScope(
+          useDarkStatusBarStyle: opacity >= 0.5,
+          child: _MovingVideoCover(
+            entryOpacity: opacity,
+            child: child!,
+          ),
+        );
         return IgnorePointer(
           child: Stack(
             fit: StackFit.expand,
             children: [
               _buildBackgroundScrim(scrimAlpha),
               // The page's copy becomes visible as soon as this layer leaves.
-              _MovingVideoCover(child: page),
+              opacity <= 0.001
+                  ? Offstage(offstage: true, child: scopedEntry)
+                  : scopedEntry,
               CustomPaint(
                 painter: _VideoCoverFlightPainter(
                   transition.entryCover,
@@ -566,15 +766,31 @@ class SeamlessVideoPageRoute<T> extends GetPageRoute<T> {
       final shadowWeight = math.sin(p * math.pi).clamp(0.0, 1.0);
       final snapshot = transition.snapshot;
 
-      if (transition.mode == SeamlessTransitionMode.coverToPlayer &&
-          screenSize.height >= screenSize.width) {
-        final playerRect = _resolveTargetPlayerRect(
-          context,
-          screenSize,
-          resolvedPlayerHeight: isReversing
-              ? transition.resolvedPlayerHeight
-              : null,
-        );
+      if (transition.mode == SeamlessTransitionMode.coverToPlayer) {
+        final Rect playerRect;
+        if (isReversing && transition.resolvedPlayerRect != null) {
+          playerRect = transition.resolvedPlayerRect!;
+        } else if (isReversing &&
+            transition.resolvedPlayerHeight != null &&
+            transition.resolvedPlayerHeight! > 0) {
+          final base = transition.entryPlayerRect;
+          playerRect = base != null
+              ? Rect.fromLTWH(
+                  base.left,
+                  base.top,
+                  base.width,
+                  transition.resolvedPlayerHeight!,
+                )
+              : _resolveTargetPlayerRect(
+                  context,
+                  screenSize,
+                  resolvedPlayerHeight: transition.resolvedPlayerHeight,
+                );
+        } else {
+          playerRect =
+              transition.entryPlayerRect ??
+              _resolveTargetPlayerRect(context, screenSize);
+        }
         final Rect targetCoverRect;
         if (playerRect.height > playerRect.width &&
             snapshot.width > snapshot.height) {
@@ -599,9 +815,16 @@ class SeamlessVideoPageRoute<T> extends GetPageRoute<T> {
           Curves.easeOut.transform(p),
         )!;
         final detailOpacity = isReversing
-            ? ((p - 0.42) / 0.58).clamp(0.0, 1.0)
-            : Curves.easeOut.transform(((p - 0.06) / 0.44).clamp(0.0, 1.0));
-        final dy = (isReversing ? 12.0 : 16.0) * (1.0 - p);
+            ? Curves.easeOut.transform(((p - 0.14) / 0.86).clamp(0.0, 1.0))
+            : Curves.easeOut.transform(((p - 0.06) / 0.54).clamp(0.0, 1.0));
+        final dy = isReversing ? 0.0 : 16.0 * (1.0 - p);
+        final scopedDetail = _SeamlessTransitionStatusBarScope(
+          useDarkStatusBarStyle: detailOpacity >= 0.5,
+          child: child!,
+        );
+        final translatedDetail = dy == 0.0
+            ? scopedDetail
+            : Transform.translate(offset: Offset(0, dy), child: scopedDetail);
 
         return Stack(
           fit: StackFit.expand,
@@ -609,15 +832,15 @@ class SeamlessVideoPageRoute<T> extends GetPageRoute<T> {
             _buildBackgroundScrim(scrimAlpha),
             Positioned.fill(
               child: detailOpacity <= 0.001
-                  ? Offstage(offstage: true, child: child!)
+                  ? Offstage(offstage: true, child: scopedDetail)
                   : IgnorePointer(
                       ignoring: true,
-                      child: Transform.translate(
-                        offset: Offset(0, dy),
-                        child: detailOpacity >= 0.999
-                            ? child!
-                            : Opacity(opacity: detailOpacity, child: child!),
-                      ),
+                      child: detailOpacity >= 0.999
+                          ? translatedDetail
+                          : Opacity(
+                              opacity: detailOpacity,
+                              child: translatedDetail,
+                            ),
                     ),
             ),
             Positioned.fromRect(
@@ -634,7 +857,7 @@ class SeamlessVideoPageRoute<T> extends GetPageRoute<T> {
                               color: Colors.black.withValues(
                                 alpha: 0.16 * shadowWeight,
                               ),
-                              blurRadius: 14.0 * shadowWeight,
+                              blurRadius: 12.0,
                               offset: Offset(0, 4.0 * shadowWeight),
                             ),
                           ],
@@ -677,9 +900,8 @@ class SeamlessVideoPageRoute<T> extends GetPageRoute<T> {
       }
       final currentRadius = _lerpContainerRadius(
         transition.borderRadius,
-        _colorOsScreenCornerRadius,
+        _resolveScreenCornerRadius(context),
         p,
-        isReversing,
       );
       final scale = (currentRect.width / screenSize.width).clamp(0.01, 1.0);
 
@@ -697,7 +919,9 @@ class SeamlessVideoPageRoute<T> extends GetPageRoute<T> {
       );
 
       final cardOpacity = isReversing
-          ? ((0.62 - p) / 0.34).clamp(0.0, 1.0)
+          ? (screenSize.width >= 600
+                ? ((0.86 - p) / 0.28).clamp(0.0, 1.0)
+                : ((0.62 - p) / 0.34).clamp(0.0, 1.0))
           : (1.0 - ((p - 0.04) / 0.32)).clamp(0.0, 1.0);
       final surfaceColor = transition.cardSurfaceColor;
 
@@ -719,7 +943,7 @@ class SeamlessVideoPageRoute<T> extends GetPageRoute<T> {
                             color: Colors.black.withValues(
                               alpha: 0.14 * shadowWeight,
                             ),
-                            blurRadius: 14.0 * shadowWeight,
+                            blurRadius: 12.0,
                             spreadRadius: 1.0 * shadowWeight,
                             offset: Offset(0, 4.0 * shadowWeight),
                           ),
@@ -777,22 +1001,30 @@ class SeamlessVideoPageRoute<T> extends GetPageRoute<T> {
 
   @override
   TickerFuture didPush() {
-    controller?.addStatusListener(_handleAnimationStatus);
+    controller
+      ?..addStatusListener(_handleAnimationStatus)
+      ..addListener(_syncUnderlyingOcclusion);
     SeamlessVideoTransitionCoordinator.instance.setSourceHidden(
       transitionTag,
       true,
     );
-    return super.didPush()..then<void>((_) {
+    final future = super.didPush();
+    RouteTransitionCoordinator.instance.trackRoute(this);
+    return future..then<void>((_) {
+      _underlyingOccluded.value = false;
       SeamlessVideoTransitionCoordinator.instance
         ..setSourceHidden(transitionTag, false)
         ..markArrived(transitionTag);
+      RouteTransitionCoordinator.instance.untrack(this);
     });
   }
 
   @override
   bool didPop(T? result) {
+    _underlyingOccluded.value = false;
     final didPop = super.didPop(result);
     if (didPop) {
+      RouteTransitionCoordinator.instance.trackRoute(this);
       SeamlessVideoTransitionCoordinator.instance
         ..beginReturning(transitionTag)
         ..setSourceHidden(transitionTag, true);
@@ -802,7 +1034,11 @@ class SeamlessVideoPageRoute<T> extends GetPageRoute<T> {
 
   @override
   void dispose() {
-    controller?.removeStatusListener(_handleAnimationStatus);
+    controller
+      ?..removeStatusListener(_handleAnimationStatus)
+      ..removeListener(_syncUnderlyingOcclusion);
+    _underlyingOccluded.dispose();
+    RouteTransitionCoordinator.instance.untrack(this);
     SeamlessVideoTransitionCoordinator.instance.complete(transitionTag);
     super.dispose();
   }
@@ -830,6 +1066,26 @@ final class SeamlessVideoTransitionCoordinator {
   bool? debugEnabledOverride;
 
   bool get isEnabled => debugEnabledOverride ?? Pref.seamlessVideoTransition;
+
+  static bool shouldUseDarkStatusBarStyle(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<
+            _SeamlessTransitionStatusBarScope
+          >()
+          ?.useDarkStatusBarStyle ??
+      true;
+
+  static bool shouldHideEntryPlayerBackdrop(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<_MovingVideoCover>()
+          ?.hidePlayerBackdrop ??
+      false;
+
+  static double entryShellOpacity(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<_MovingVideoCover>()
+          ?.entryOpacity ??
+      1.0;
 
   void setSourceHidden(String tag, bool hidden) {
     _activeTransitions[tag]?.source?._setHidden(hidden);
@@ -955,7 +1211,11 @@ final class SeamlessVideoTransitionCoordinator {
           source.widget.cover != cover) {
         return null;
       }
-      snapshot = await source.capture();
+      if (source.widget.mode == SeamlessTransitionMode.coverToPlayer) {
+        snapshot = entryCover.image.clone();
+      } else {
+        snapshot = await source.capture();
+      }
       if (snapshot == null || !source.mounted || source.widget.cover != cover) {
         _debugLog(
           snapshot == null
@@ -1050,6 +1310,11 @@ final class SeamlessVideoTransitionCoordinator {
   void updatePlayerHeight(String? tag, double height) {
     if (tag == null || height <= 0) return;
     _activeTransitions[tag]?.resolvedPlayerHeight = height;
+  }
+
+  void updatePlayerRect(String? tag, Rect rect) {
+    if (tag == null || !rect.isFinite || rect.isEmpty) return;
+    _activeTransitions[tag]?.resolvedPlayerRect = rect;
   }
 
   void beginReturning(String tag) {
@@ -1230,6 +1495,7 @@ final class _ActiveSeamlessVideoTransition {
   final ValueNotifier<bool> isReturning = ValueNotifier(false);
   _SeamlessVideoCardSourceHostState? source;
   double? resolvedPlayerHeight;
+  Rect? resolvedPlayerRect;
   bool useFallback = false;
 }
 
@@ -1355,13 +1621,17 @@ class _SeamlessVideoCardSourceHostState
       if (size.isEmpty) {
         return null;
       }
-      const maxSnapshotPixels = 1200000.0;
+      const maxSnapshotPixels = 260000.0;
       final devicePixelRatio = View.of(context).devicePixelRatio;
       final maxPixelRatio = math.sqrt(
         maxSnapshotPixels / (size.width * size.height),
       );
+      final pixelRatio = math.min(
+        math.min(devicePixelRatio, 1.25),
+        math.max(1.0, maxPixelRatio),
+      );
       return await renderObject.toImage(
-        pixelRatio: math.min(devicePixelRatio, math.max(1.0, maxPixelRatio)),
+        pixelRatio: pixelRatio,
       );
     } catch (e) {
       SeamlessVideoTransitionCoordinator._debugLog('capture failed: $e');

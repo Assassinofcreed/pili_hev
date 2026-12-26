@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:PiliPlus/build_config.dart';
+import 'package:PiliPlus/common/widgets/route_transition_coordinator.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/grpc/dyn.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -305,6 +306,10 @@ class MainController extends GetxController
       selectedIndex.value = value;
       if (mainTabBarView) {
         controller.animateTo(value);
+        RouteTransitionCoordinator.instance.trackAnimation(
+          controller,
+          controller.animation,
+        );
       } else {
         controller.jumpToPage(value);
       }

@@ -3,6 +3,7 @@ import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/custom_icon.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/seamless_video_transition.dart';
 import 'package:PiliPlus/common/widgets/sponsor_block_label.dart';
 import 'package:PiliPlus/common/widgets/stat/stat.dart';
 import 'package:PiliPlus/grpc/bilibili/app/interfaces/v1.pb.dart' show Arc;
@@ -73,40 +74,45 @@ class SearchArchiveGrpc extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  AspectRatio(
-                    aspectRatio: Style.aspectRatio,
-                    child: LayoutBuilder(
-                      builder: (context, boxConstraints) {
-                        final double maxWidth = boxConstraints.maxWidth;
-                        final double maxHeight = boxConstraints.maxHeight;
-                        return Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            NetworkImgLayer(
-                              src: arc.pic,
-                              width: maxWidth,
-                              height: maxHeight,
-                            ),
-                            if (!item.isPugv && !arc.hasRedirectUrl())
-                              SponsorBlockCoverBadge(bvid: bvid),
-                            if (item.isPugv)
-                              const PBadge(
-                                text: '课堂',
-                                top: 6.0,
-                                right: 6.0,
+                  SeamlessVideoCardSource(
+                    cover: arc.pic,
+                    borderRadius: Style.mdRadius,
+                    mode: SeamlessTransitionMode.coverToPlayer,
+                    child: AspectRatio(
+                      aspectRatio: Style.aspectRatio,
+                      child: LayoutBuilder(
+                        builder: (context, boxConstraints) {
+                          final double maxWidth = boxConstraints.maxWidth;
+                          final double maxHeight = boxConstraints.maxHeight;
+                          return Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              NetworkImgLayer(
+                                src: arc.pic,
+                                width: maxWidth,
+                                height: maxHeight,
                               ),
-                            if (arc.duration > Int64.ZERO)
-                              PBadge(
-                                text: DurationUtils.formatDuration(
-                                  arc.duration.toInt(),
+                              if (!item.isPugv && !arc.hasRedirectUrl())
+                                SponsorBlockCoverBadge(bvid: bvid),
+                              if (item.isPugv)
+                                const PBadge(
+                                  text: '课堂',
+                                  top: 6.0,
+                                  right: 6.0,
                                 ),
-                                right: 6.0,
-                                bottom: 6.0,
-                                type: PBadgeType.gray,
-                              ),
-                          ],
-                        );
-                      },
+                              if (arc.duration > Int64.ZERO)
+                                PBadge(
+                                  text: DurationUtils.formatDuration(
+                                    arc.duration.toInt(),
+                                  ),
+                                  right: 6.0,
+                                  bottom: 6.0,
+                                  type: PBadgeType.gray,
+                                ),
+                            ],
+                          );
+                        },
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),

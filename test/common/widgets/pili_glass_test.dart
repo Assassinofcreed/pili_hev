@@ -2235,6 +2235,70 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'PiliGlassRail respects top/bottom viewPadding and removes them for child',
+    (tester) async {
+      PiliGlass.debugEnabledOverride = true;
+      addTearDown(() => PiliGlass.debugEnabledOverride = null);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1238, 826);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      EdgeInsets? innerPadding;
+      const surfaceKey = ValueKey('rail-surface');
+
+      await tester.pumpWidget(
+        Theme(
+          data: ThemeData.light(),
+          child: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(1238, 826),
+              padding: EdgeInsets.only(top: 38, bottom: 20),
+              viewPadding: EdgeInsets.only(top: 38, bottom: 20),
+            ),
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: 146,
+                  height: 826,
+                  child: PiliGlassRail(
+                    margin: const EdgeInsets.fromLTRB(
+                      PiliGlass.railGap,
+                      PiliGlassSidebarPageHeader.verticalMargin,
+                      PiliGlass.railGap,
+                      PiliGlass.railGap,
+                    ),
+                    child: Builder(
+                      key: surfaceKey,
+                      builder: (context) {
+                        innerPadding = MediaQuery.paddingOf(context);
+                        return const SizedBox.expand();
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final surfaceRect = tester.getRect(find.byKey(surfaceKey));
+      expect(
+        surfaceRect.top,
+        38 + PiliGlassSidebarPageHeader.verticalMargin,
+      );
+      expect(
+        surfaceRect.bottom,
+        826 - 20 - PiliGlass.railGap,
+      );
+      expect(innerPadding?.top, 0);
+      expect(innerPadding?.bottom, 0);
+    },
+  );
 }
 
 class _CompactTabsHarness extends StatefulWidget {

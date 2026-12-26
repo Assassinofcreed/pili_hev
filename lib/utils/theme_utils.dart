@@ -1,6 +1,7 @@
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/theme/pili_glass_theme.dart';
 import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
+import 'package:PiliPlus/common/widgets/liquid_slide_page_transitions_builder.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/font_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -187,10 +188,9 @@ abstract final class ThemeUtils {
               ? PredictiveBackPageTransitionsBuilder(
                   allowSnapshotting: !PiliGlass.enabled,
                 )
-              : ZoomPageTransitionsBuilder(
-                  allowSnapshotting: !PiliGlass.enabled,
-                  allowEnterRouteSnapshotting: !PiliGlass.enabled,
-                ),
+              : PiliGlass.enabled
+              ? const LiquidSlidePageTransitionsBuilder()
+              : const ZoomPageTransitionsBuilder(),
         },
       ),
     );

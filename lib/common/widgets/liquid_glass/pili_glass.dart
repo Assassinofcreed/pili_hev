@@ -1602,12 +1602,25 @@ class PiliGlassRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!PiliGlass.enabled) return child;
+    final viewPadding = MediaQuery.viewPaddingOf(context);
+    final resolved = margin.resolve(Directionality.of(context));
+    final effectivePadding = EdgeInsets.fromLTRB(
+      resolved.left,
+      resolved.top + viewPadding.top,
+      resolved.right,
+      resolved.bottom + viewPadding.bottom,
+    );
     return Padding(
-      padding: margin,
+      padding: effectivePadding,
       child: PiliGlassSurface(
         radius: radius,
         role: PiliGlassMaterialRole.panel,
-        child: child,
+        child: MediaQuery.removePadding(
+          context: context,
+          removeTop: true,
+          removeBottom: true,
+          child: child,
+        ),
       ),
     );
   }

@@ -1,4 +1,5 @@
 import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
+import 'package:PiliPlus/common/widgets/route_transition_coordinator.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show tabBarView;
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
@@ -52,7 +53,12 @@ class _FavPageState extends State<FavPage> with SingleTickerProviderStateMixin {
       _mainTabController?.toTopCurrent();
     }
     if (actions.contains(MainTabAction.refresh)) {
+      if (RouteTransitionCoordinator.instance.isTransitioning) {
+        await RouteTransitionCoordinator.instance.waitForTransitionEnd();
+        if (!mounted) return;
+      }
       await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
       _mainTabController?.refreshCurrent();
     }
   }

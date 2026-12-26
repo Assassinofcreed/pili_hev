@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/fav_type.dart';
 import 'package:PiliPlus/pages/common/common_controller.dart';
 import 'package:PiliPlus/pages/fav/article/controller.dart';
@@ -103,7 +104,8 @@ class FavMainTabController extends GetxController {
 
   _FavMainTabAction _action<R, T>(CommonController<R, T> controller) =>
       _FavMainTabAction(
-        refresh: () => controller.isLoading
+        refresh: () =>
+            controller.isLoading || controller.loadingState.value is Loading
             ? Future<void>.value()
             : controller.showProgrammaticRefresh(),
         toTop: controller.animateToTop,

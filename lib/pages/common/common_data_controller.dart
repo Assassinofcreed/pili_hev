@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/route_transition_coordinator.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/pages/common/common_controller.dart';
 import 'package:get/get.dart';
@@ -10,17 +11,27 @@ abstract class CommonDataController<R, T> extends CommonController<R, T> {
   Future<void> queryData([bool isRefresh = true]) async {
     if (isLoading) return;
     isLoading = true;
-    final LoadingState<R> res = await customGetData();
-    if (res is Success<R>) {
-      if (!customHandleResponse(isRefresh, res)) {
-        loadingState.value = res as LoadingState<T>;
+    try {
+      final LoadingState<R> res = await customGetData();
+      if (isClosed) return;
+      if (isRefresh &&
+          loadingState.value is Loading &&
+          RouteTransitionCoordinator.instance.isTransitioning) {
+        await RouteTransitionCoordinator.instance.waitForTransitionEnd();
+        if (isClosed) return;
       }
-    } else {
-      if (isRefresh && !handleError(res is Error ? res.errMsg : null)) {
-        loadingState.value = res as Error;
+      if (res is Success<R>) {
+        if (!customHandleResponse(isRefresh, res)) {
+          loadingState.value = res as LoadingState<T>;
+        }
+      } else {
+        if (isRefresh && !handleError(res is Error ? res.errMsg : null)) {
+          loadingState.value = res as Error;
+        }
       }
+    } finally {
+      isLoading = false;
     }
-    isLoading = false;
   }
 
   @override
