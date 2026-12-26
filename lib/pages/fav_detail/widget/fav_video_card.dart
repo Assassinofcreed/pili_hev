@@ -105,56 +105,47 @@ class FavVideoCardH extends StatelessWidget {
                 cover: item.cover,
                 borderRadius: Style.mdRadius,
                 mode: SeamlessTransitionMode.coverToPlayer,
-                child: AspectRatio(
-                  aspectRatio: Style.aspectRatio,
-                  child: LayoutBuilder(
-                  builder: (context, boxConstraints) {
-                    double maxWidth = boxConstraints.maxWidth;
-                    double maxHeight = boxConstraints.maxHeight;
-                    return Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        NetworkImgLayer(
-                          src: item.cover,
-                          width: maxWidth,
-                          height: maxHeight,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    NetworkImgLayer(
+                      width: 160,
+                      height: 100,
+                      src: item.cover,
+                    ),
+                    SponsorBlockCoverBadge(
+                      bvid: item.bvid,
+                      aid: item.id,
+                    ),
+                    PBadge(
+                      text: DurationUtils.formatDuration(item.duration),
+                      right: 6.0,
+                      bottom: 6.0,
+                      type: PBadgeType.gray,
+                    ),
+                    if (item.type == 12)
+                      const PBadge(
+                        text: '音频',
+                        top: 6.0,
+                        right: 6.0,
+                        type: PBadgeType.gray,
+                      )
+                    else
+                      PBadge(
+                        text: item.ogv?.typeName,
+                        top: 6.0,
+                        right: 6.0,
+                        bottom: null,
+                        left: null,
+                      ),
+                    if (!isSort)
+                      Positioned.fill(
+                        child: selectMask(
+                          colorScheme,
+                          item.checked,
                         ),
-                        SponsorBlockCoverBadge(
-                          bvid: item.bvid,
-                          aid: item.id,
-                        ),
-                        PBadge(
-                          text: DurationUtils.formatDuration(item.duration),
-                          right: 6.0,
-                          bottom: 6.0,
-                          type: PBadgeType.gray,
-                        ),
-                        if (item.type == 12)
-                          const PBadge(
-                            text: '音频',
-                            top: 6.0,
-                            right: 6.0,
-                            type: PBadgeType.gray,
-                          )
-                        else
-                          PBadge(
-                            text: item.ogv?.typeName,
-                            top: 6.0,
-                            right: 6.0,
-                            bottom: null,
-                            left: null,
-                          ),
-                        if (!isSort)
-                          Positioned.fill(
-                            child: selectMask(
-                              colorScheme,
-                              item.checked,
-                            ),
-                          ),
-                      ],
-                    );
-                  },
-                ),
+                      ),
+                  ],
                 ),
               ),
               const SizedBox(width: 10),

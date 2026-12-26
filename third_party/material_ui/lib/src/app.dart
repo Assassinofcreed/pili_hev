@@ -751,7 +751,7 @@ class MaterialApp extends StatefulWidget {
   static HeroController createMaterialHeroController() {
     return HeroController(
       createRectTween: (Rect? begin, Rect? end) {
-        return MaterialRectArcTween(begin: begin, end: end);
+        return RectTween(begin: begin, end: end);
       },
     );
   }

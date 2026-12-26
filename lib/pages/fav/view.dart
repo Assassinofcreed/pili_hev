@@ -166,7 +166,7 @@ class _FavPageState extends State<FavPage> with SingleTickerProviderStateMixin {
               ),
               child: MainChromeSafeArea(child: pages),
             )
-          : ViewSafeArea(
+          : ViewSafeArea.horizontal(
               child: Column(
                 children: [
                   tabBar,

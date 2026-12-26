@@ -2,7 +2,24 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:canvas_danmaku/models/danmaku_content_item.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/painting.dart'
+    show
+        Color,
+        FontWeight,
+        LinearGradient,
+        Offset,
+        Paint,
+        PaintingStyle,
+        Rect,
+        Shadow,
+        TextAlign,
+        TextDirection;
+import 'package:flutter/rendering.dart' show Matrix4;
+
+const _pink = Color(0xFFF2509E);
+const _blue = Color(0xFF308BCD);
+const _green = Color(0xFF4CAF50);
+const _black = Color(0xFF000000);
 
 abstract final class DmUtils {
   static const maxRasterizeSize = 8192.0;
@@ -10,7 +27,7 @@ abstract final class DmUtils {
   static double devicePixelRatio = 1;
   static final Paint _selfSendPaint = Paint()
     ..style = PaintingStyle.stroke
-    ..color = Colors.green;
+    ..color = _green;
 
   static void updateSelfSendPaint(double strokeWidth) {
     _selfSendPaint.strokeWidth = strokeWidth;
@@ -86,14 +103,14 @@ abstract final class DmUtils {
       final Paint strokePaint = Paint()
         ..shader = content.isColorful
             ? const LinearGradient(
-                colors: [Color(0xFFF2509E), Color(0xFF308BCD)],
+                colors: [_pink, _blue],
               ).createShader(Rect.fromLTWH(0, 0, w, h))
             : null
         ..style = PaintingStyle.stroke
         ..strokeWidth = strokeWidth;
 
       if (!content.isColorful) {
-        strokePaint.color = Colors.black;
+        strokePaint.color = _black;
       }
 
       _appendNormalDanmakuText(
@@ -151,7 +168,7 @@ abstract final class DmUtils {
           color: content.color,
           fontSize: content.fontSize,
           shadows: content.hasStroke
-              ? [Shadow(color: Colors.black, blurRadius: strokeWidth)]
+              ? [Shadow(color: _black, blurRadius: strokeWidth)]
               : null,
         ),
       )

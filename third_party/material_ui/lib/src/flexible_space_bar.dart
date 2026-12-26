@@ -445,6 +445,8 @@ class FlexibleSpaceBarSettings extends InheritedWidget {
   }
 }
 
+typedef FlexibleSpaceHeaderOpacity = _FlexibleSpaceHeaderOpacity;
+
 // We need the child widget to repaint, however both the opacity
 // and potentially `widget.background` can be constant which won't
 // lead to repainting.

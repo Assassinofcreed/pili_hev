@@ -6,6 +6,7 @@ import 'package:PiliPlus/models/user/danmaku_rule_adapter.dart';
 import 'package:PiliPlus/models/user/danmaku_rule.dart';
 import 'package:PiliPlus/models/user/info.dart';
 import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/accounts/account_adapter.dart';
 import 'package:PiliPlus/utils/accounts/account_type_adapter.dart';
 import 'package:PiliPlus/utils/accounts/cookie_jar_adapter.dart';
@@ -78,6 +79,12 @@ abstract final class GStorage {
       ).then((res) => watchProgress = res),
     ]);
 
+    for (final account in Accounts.account.values) {
+      account
+        ..cookieJar.setBuvid3()
+        ..refreshTokenIfNeeded();
+    }
+
     if (Pref.saveReply) {
       reply = await Hive.openBox<Uint8List>(
         'reply',
@@ -145,8 +152,8 @@ abstract final class GStorage {
     final videoData = Map<dynamic, dynamic>.from(map[video.name] as Map);
     final localCacheData = _decodeLocalCacheData(map[localCache.name]);
     return Future.wait([
-      setting.clear().then((_) => setting.putAll(settingData)),
-      video.clear().then((_) => video.putAll(videoData)),
+      setting.clear().whenComplete(() => setting.putAll(settingData)),
+      video.clear().whenComplete(() => video.putAll(videoData)),
       if (localCacheData.isNotEmpty) localCache.putAll(localCacheData),
     ]);
   }

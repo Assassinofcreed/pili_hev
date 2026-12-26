@@ -1,15 +1,15 @@
 import 'package:PiliPlus/pages/sponsor_block/skip_settings.dart';
 import 'package:PiliPlus/common/widgets/pair.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
-import 'package:PiliPlus/http/constants.dart';
+import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/sponsor_block.dart';
+import 'package:PiliPlus/http/sponsor_block_api.dart';
 import 'package:PiliPlus/http/sponsor_block_label.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/skip_type.dart';
 import 'package:PiliPlus/models_new/sponsor_block/user_info.dart';
 import 'package:PiliPlus/pages/setting/slide_color_picker.dart';
-import 'package:PiliPlus/utils/accounts/account_manager/account_mgr.dart';
 import 'package:PiliPlus/utils/filtering_text.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -32,7 +32,6 @@ class SponsorBlockPage extends StatefulWidget {
 }
 
 class _SponsorBlockPageState extends State<SponsorBlockPage> {
-  final _url = 'https://github.com/BilibiliSponsorBlock/plugin';
   final _textController = TextEditingController();
   double _blockLimit = Pref.blockLimit;
   final _blockSettings = Pref.blockSettings;
@@ -61,7 +60,8 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
   }
 
   Future<void> _checkServerStatus() async {
-    _serverStatus.value = (await SponsorBlock.uptimeStatus()).isSuccess;
+    _serverStatus.value = null;
+    _serverStatus.value = (await SponsorBlock.ready()).isSuccess;
   }
 
   Future<void> _getUserInfo() async {
@@ -134,8 +134,8 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
   Widget _aboutItem(TextStyle titleStyle, TextStyle subTitleStyle) => ListTile(
     dense: true,
     title: Text('关于空降助手', style: titleStyle),
-    subtitle: Text(_url, style: subTitleStyle),
-    onTap: () => PageUtils.launchURL(_url),
+    subtitle: Text(SponsorBlockApi.bsbUrl, style: subTitleStyle),
+    onTap: () => PageUtils.launchURL(SponsorBlockApi.bsbUrl),
   );
 
   Widget _userIdItem(
@@ -362,9 +362,8 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                 TextButton(
                   onPressed: () {
                     Get.back();
-                    _blockServer = HttpString.sponsorBlockBaseUrl;
-                    setting.put(SettingBoxKey.blockServer, _blockServer);
-                    AccountManager.blockServer = _blockServer;
+                    _blockServer = SponsorBlockApi.server;
+                    setting.delete(SettingBoxKey.blockServer);
                     SponsorBlockLabelService.instance.clear();
                     _checkServerStatus();
                     _getUserInfo();
@@ -376,9 +375,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                   onPressed: Get.back,
                   child: Text(
                     '取消',
-                    style: TextStyle(
-                      color: theme.colorScheme.outline,
-                    ),
+                    style: TextStyle(color: theme.colorScheme.outline),
                   ),
                 ),
                 TextButton(
@@ -389,7 +386,6 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                       _textController.text,
                     );
                     _blockServer = Pref.blockServer;
-                    AccountManager.blockServer = _blockServer;
                     SponsorBlockLabelService.instance.clear();
                     _checkServerStatus();
                     _getUserInfo();
@@ -429,10 +425,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
       }
       return ListTile(
         dense: true,
-        onTap: () {
-          _serverStatus.value = null;
-          _checkServerStatus();
-        },
+        onTap: _checkServerStatus,
         title: Text('服务器状态', style: titleStyle),
         trailing: Text(
           status,
@@ -583,11 +576,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
           dividerL,
           SliverToBoxAdapter(child: _aboutItem(titleStyle, subTitleStyle)),
           dividerL,
-          SliverToBoxAdapter(
-            child: SizedBox(
-              height: 55 + MediaQuery.viewPaddingOf(context).bottom,
-            ),
-          ),
+          const ViewSliverSafeArea.bottom(minBottom: 55),
         ],
       ),
     );

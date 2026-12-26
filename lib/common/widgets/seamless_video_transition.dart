@@ -420,18 +420,37 @@ class SeamlessVideoPageRoute<T> extends GetPageRoute<T> {
   Duration get reverseTransitionDuration =>
       seamlessVideoTransitionReverseDuration;
 
+  static Widget? _suppressSecondaryTransition(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    bool allowSnapshotting,
+    Widget? child,
+  ) => null;
+
+  Widget? _delegatedOcclusionTransition(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    bool allowSnapshotting,
+    Widget? child,
+  ) => OccludableRouteChild(
+    occluded: _underlyingOccluded,
+    child: child,
+  );
+
   @override
-  DelegatedTransitionBuilder? get delegatedTransition =>
-      (
-        BuildContext context,
-        Animation<double> animation,
-        Animation<double> secondaryAnimation,
-        bool allowSnapshotting,
-        Widget? child,
-      ) => OccludableRouteChild(
-        occluded: _underlyingOccluded,
-        child: child,
-      );
+  DelegatedTransitionBuilder? get delegatedTransition {
+    final transition = SeamlessVideoTransitionCoordinator
+        .instance
+        ._activeTransitions[transitionTag];
+    if (transition == null ||
+        transition.mode != SeamlessTransitionMode.coverToPlayer ||
+        transition.useFallback) {
+      return _suppressSecondaryTransition;
+    }
+    return _delegatedOcclusionTransition;
+  }
 
   void _syncUnderlyingOcclusion() {
     final ctrl = controller;

@@ -43,7 +43,7 @@ abstract class FollowTypePageState<T extends StatefulWidget> extends State<T> {
             slivers: [
               if (topClearance > 0)
                 SliverToBoxAdapter(child: SizedBox(height: topClearance)),
-              ViewSliverSafeArea(
+              ViewSliverSafeArea.all(
                 sliver: Obx(
                   () => _buildBody(theme, controller.loadingState.value),
                 ),

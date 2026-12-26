@@ -63,33 +63,24 @@ class SubVideoCardH extends StatelessWidget {
                 cover: videoItem.cover,
                 borderRadius: Style.mdRadius,
                 mode: SeamlessTransitionMode.coverToPlayer,
-                child: AspectRatio(
-                  aspectRatio: Style.aspectRatio,
-                  child: LayoutBuilder(
-                  builder: (context, boxConstraints) {
-                    double maxWidth = boxConstraints.maxWidth;
-                    double maxHeight = boxConstraints.maxHeight;
-                    return Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        NetworkImgLayer(
-                          src: videoItem.cover,
-                          width: maxWidth,
-                          height: maxHeight,
-                        ),
-                        SponsorBlockCoverBadge(bvid: videoItem.bvid),
-                        PBadge(
-                          text: DurationUtils.formatDuration(
-                            videoItem.duration,
-                          ),
-                          right: 6.0,
-                          bottom: 6.0,
-                          type: PBadgeType.gray,
-                        ),
-                      ],
-                    );
-                  },
-                ),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    NetworkImgLayer(
+                      width: 160,
+                      height: 100,
+                      src: videoItem.cover,
+                    ),
+                    SponsorBlockCoverBadge(bvid: videoItem.bvid),
+                    PBadge(
+                      text: DurationUtils.formatDuration(
+                        videoItem.duration,
+                      ),
+                      right: 6.0,
+                      bottom: 6.0,
+                      type: PBadgeType.gray,
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(width: 10),

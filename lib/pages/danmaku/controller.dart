@@ -34,13 +34,12 @@ class PlDanmakuController {
     }
   }
 
-  final int _cid;
-  final PlPlayerController _plPlayerController;
   final bool _mergeDanmaku;
   final bool _isFileSource;
-
   late final _isLogin = Accounts.main.isLogin;
+  final PlPlayerController _plPlayerController;
 
+  late int _cid;
   final Map<int, List<DanmakuElem>> _dmSegMap = HashMap();
   final Map<int, List<DanmakuElem>> _rawDmSegMap = HashMap();
   final Map<int, int> _prefetchRetryAtMs = HashMap();
@@ -100,6 +99,19 @@ class PlDanmakuController {
     }
     _disposed = true;
     _mergeWorker.dispose();
+    _dmSegMap.clear();
+    _rawDmSegMap.clear();
+    _prefetchRetryAtMs.clear();
+    _prefetchFailureCount.clear();
+    _missingSeg.clear();
+    _requestedSeg.clear();
+    _queuedSeg.clear();
+    _mergedSeg.clear();
+    _downloadQueue.clear();
+  }
+
+  void reset(int cid) {
+    _cid = cid;
     _dmSegMap.clear();
     _rawDmSegMap.clear();
     _prefetchRetryAtMs.clear();

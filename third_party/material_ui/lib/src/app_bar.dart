@@ -45,6 +45,8 @@ typedef _FlexibleConfigBuilder = _ScrollUnderFlexibleConfig Function(BuildContex
 const double _kLeadingWidth = kToolbarHeight; // So the leading button is square.
 const double _kMaxTitleTextScaleFactor = 1.34; // TODO(perc): Add link to Material spec when available, https://github.com/flutter/flutter/issues/58769.
 
+typedef SliverAppVariant = _SliverAppVariant;
+
 enum _SliverAppVariant { small, medium, large }
 
 // Bottom justify the toolbarHeight child which may overflow the top.
@@ -849,7 +851,9 @@ class _AppBarState extends State<AppBar> {
   }
 
   void _handleScrollNotification(ScrollNotification notification) {
-    if (notification is ScrollUpdateNotification && widget.notificationPredicate(notification)) {
+    if (notification is ScrollUpdateNotification &&
+        widget.notificationPredicate(notification) &&
+        _isPaintedWithinObserver(notification)) {
       final bool oldScrolledUnder = _scrolledUnder;
       final ScrollMetrics metrics = notification.metrics;
       switch (metrics.axisDirection) {
@@ -872,6 +876,28 @@ class _AppBarState extends State<AppBar> {
         });
       }
     }
+  }
+
+  // Content built with an OverlayPortal (for example, Autocomplete options or
+  // MenuAnchor panels) is a descendant of the ScrollNotificationObserver in
+  // the element tree, so its scroll notifications reach this app bar. However,
+  // it is painted in an Overlay, outside of the observer's render subtree, so
+  // it is not content that scrolls under the app bar.
+  bool _isPaintedWithinObserver(ScrollNotification notification) {
+    final RenderObject? observerRenderObject = _scrollNotificationObserver?.context
+        .findRenderObject();
+    final RenderObject? scrollableRenderObject = notification.context?.findRenderObject();
+    if (observerRenderObject == null || scrollableRenderObject == null) {
+      return true;
+    }
+    RenderObject? node = scrollableRenderObject;
+    while (node != null) {
+      if (identical(node, observerRenderObject)) {
+        return true;
+      }
+      node = node.parent;
+    }
+    return false;
   }
 
   Color _resolveColor(
@@ -1252,6 +1278,8 @@ class _AppBarState extends State<AppBar> {
   }
 }
 
+typedef SliverAppBarDelegate = _SliverAppBarDelegate;
+
 class _SliverAppBarDelegate extends SliverPersistentHeaderDelegate {
   _SliverAppBarDelegate({
     required this.leading,
@@ -1347,7 +1375,7 @@ class _SliverAppBarDelegate extends SliverPersistentHeaderDelegate {
   );
 
   @override
-  final TickerProvider vsync;
+  final TickerProvider? vsync;
 
   @override
   final FloatingHeaderSnapConfiguration? snapConfiguration;
@@ -1359,7 +1387,7 @@ class _SliverAppBarDelegate extends SliverPersistentHeaderDelegate {
   final PersistentHeaderShowOnScreenConfiguration? showOnScreenConfiguration;
 
   @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent, {double? childExtent}) {
     final double visibleMainHeight = maxExtent - shrinkOffset - topPadding;
     final double extraToolbarHeight = math.max(
       minExtent - _bottomHeight - topPadding - (toolbarHeight ?? kToolbarHeight),

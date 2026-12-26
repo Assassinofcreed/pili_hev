@@ -4,6 +4,7 @@
 
 import 'dart:math' as math;
 
+import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -95,67 +96,66 @@ class FloatingNavigationBar extends StatelessWidget {
       ),
     );
 
-    return Padding(
-      padding: .fromLTRB(
-        padding.left + _kHorizontalMargin,
-        0,
-        padding.right + _kHorizontalMargin,
-        bottomPadding + padding.bottom,
-      ),
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        heightFactor: 1,
-        child: SizedBox(
-          height: _kNavigationHeight,
-          width: width,
-          child: DecoratedBox(
-            decoration: ShapeDecoration(
-              color: ElevationOverlay.applySurfaceTint(
-                backgroundColor ??
-                    navigationBarTheme.backgroundColor ??
-                    defaults.backgroundColor!,
-                surfaceTintColor ??
-                    navigationBarTheme.surfaceTintColor ??
-                    defaults.surfaceTintColor,
-                elevation ??
-                    navigationBarTheme.elevation ??
-                    defaults.elevation!,
+    return ViewSafeArea.horizontal(
+      bottom: true,
+      minBottom: bottomPadding,
+      child: Padding(
+        padding: const .symmetric(horizontal: _kHorizontalMargin),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          heightFactor: 1,
+          child: SizedBox(
+            height: _kNavigationHeight,
+            width: width,
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: ElevationOverlay.applySurfaceTint(
+                  backgroundColor ??
+                      navigationBarTheme.backgroundColor ??
+                      defaults.backgroundColor!,
+                  surfaceTintColor ??
+                      navigationBarTheme.surfaceTintColor ??
+                      defaults.surfaceTintColor,
+                  elevation ??
+                      navigationBarTheme.elevation ??
+                      defaults.elevation!,
+                ),
+                shape: RoundedSuperellipseBorder(
+                  side: defaults.borderSide,
+                  borderRadius: _kBorderRadius,
+                ),
               ),
-              shape: RoundedSuperellipseBorder(
-                side: defaults.borderSide,
-                borderRadius: _kBorderRadius,
-              ),
-            ),
-            child: Padding(
-              padding: _kIndicatorPadding,
-              child: Row(
-                crossAxisAlignment: .stretch,
-                children: <Widget>[
-                  for (int i = 0; i < destinations.length; i++)
-                    Expanded(
-                      child: _SelectableAnimatedBuilder(
-                        duration: animationDuration,
-                        isSelected: i == selectedIndex,
-                        builder: (context, animation) {
-                          return _NavigationDestinationInfo(
-                            index: i,
-                            selectedIndex: selectedIndex,
-                            totalNumberOfDestinations: destinations.length,
-                            selectedAnimation: animation,
-                            labelBehavior: effectiveLabelBehavior,
-                            indicatorColor: indicatorColor,
-                            indicatorShape: indicatorShape,
-                            indicatorWidth: indicatorWidth,
-                            overlayColor: overlayColor,
-                            onTap: _handleTap(i),
-                            labelTextStyle: labelTextStyle,
-                            labelPadding: labelPadding,
-                            child: destinations[i],
-                          );
-                        },
+              child: Padding(
+                padding: _kIndicatorPadding,
+                child: Row(
+                  crossAxisAlignment: .stretch,
+                  children: <Widget>[
+                    for (int i = 0; i < destinations.length; i++)
+                      Expanded(
+                        child: _SelectableAnimatedBuilder(
+                          duration: animationDuration,
+                          isSelected: i == selectedIndex,
+                          builder: (context, animation) {
+                            return _NavigationDestinationInfo(
+                              index: i,
+                              selectedIndex: selectedIndex,
+                              totalNumberOfDestinations: destinations.length,
+                              selectedAnimation: animation,
+                              labelBehavior: effectiveLabelBehavior,
+                              indicatorColor: indicatorColor,
+                              indicatorShape: indicatorShape,
+                              indicatorWidth: indicatorWidth,
+                              overlayColor: overlayColor,
+                              onTap: _handleTap(i),
+                              labelTextStyle: labelTextStyle,
+                              labelPadding: labelPadding,
+                              child: destinations[i],
+                            );
+                          },
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

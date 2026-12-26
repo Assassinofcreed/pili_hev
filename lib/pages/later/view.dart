@@ -183,7 +183,7 @@ class _LaterPageState extends State<LaterPage>
                     ),
                     child: MainChromeSafeArea(child: pages),
                   )
-                : ViewSafeArea(
+                : ViewSafeArea.horizontal(
                     child: Column(
                       children: [
                         tabBar,

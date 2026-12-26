@@ -221,9 +221,9 @@ class _SearchResultPageState extends State<SearchResultPage>
                 MainChromeInsets.of(context),
                 EdgeInsets.only(top: topClearance),
               ),
-              child: ViewSafeArea(child: pages),
+              child: ViewSafeArea.horizontal(child: pages),
             )
-          : ViewSafeArea(
+          : ViewSafeArea.horizontal(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

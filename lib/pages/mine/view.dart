@@ -1,4 +1,4 @@
-import 'dart:async';
+import 'dart:async' show Timer;
 
 import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/style.dart';
@@ -33,7 +33,10 @@ import 'package:material_design_icons_flutter/material_design_icons_flutter.dart
 import 'package:material_ui/material_ui.dart' hide ListTile;
 
 class MinePage extends StatefulWidget {
-  const MinePage({super.key, this.showBackBtn = false});
+  const MinePage({
+    super.key,
+    this.showBackBtn = false,
+  });
 
   final bool showBackBtn;
 
@@ -61,6 +64,8 @@ class _MediaPageState extends CommonPageState<MinePage>
   }
 
   late ThemeData theme;
+  late Color secondary;
+  ColorScheme get colorScheme => theme.colorScheme;
 
   @override
   bool get wantKeepAlive => true;
@@ -89,6 +94,7 @@ class _MediaPageState extends CommonPageState<MinePage>
   void didChangeDependencies() {
     super.didChangeDependencies();
     theme = Theme.of(context);
+    secondary = colorScheme.secondary;
   }
 
   @override
@@ -540,31 +546,17 @@ class _MediaPageState extends CommonPageState<MinePage>
     required TextStyle? labelStyle,
     required VoidCallback onTap,
   }) {
-    return Flexible(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: Style.mdRadius,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 80),
-          child: AspectRatio(
-            aspectRatio: 1,
-            child: Column(
-              spacing: 4,
-              mainAxisSize: .min,
-              mainAxisAlignment: .center,
-              children: [
-                Text(
-                  count?.toString() ?? '-',
-                  style: countStyle,
-                ),
-                Text(
-                  name,
-                  style: labelStyle,
-                ),
-              ],
-            ),
-          ),
-        ),
+    return InkWell(
+      onTap: onTap,
+      borderRadius: Style.mdRadius,
+      child: Column(
+        spacing: 4,
+        mainAxisSize: .min,
+        mainAxisAlignment: .center,
+        children: [
+          Text(count?.toString() ?? '-', style: countStyle),
+          Text(name, style: labelStyle),
+        ],
       ),
     );
   }
@@ -638,7 +630,7 @@ class _MediaPageState extends CommonPageState<MinePage>
   }) {
     final Widget child;
     switch (tabCtr.loadingState.value) {
-      case Loading():
+      case Loading _:
         return const SizedBox.shrink();
       case Success(:final response):
         if (response == null || response.isEmpty) {
@@ -668,18 +660,14 @@ class _MediaPageState extends CommonPageState<MinePage>
           child: Center(child: Text(errMsg, textAlign: .center)),
         );
     }
-    final secondary = theme.colorScheme.secondary;
     return Column(
       children: [
-        Divider(
-          height: 20,
-          color: theme.colorScheme.outline.withValues(alpha: 0.1),
-        ),
+        Divider(height: 20, color: colorScheme.outline.withValues(alpha: 0.1)),
         ListTile(
           dense: true,
           onTap: onPushDetail,
           title: Padding(
-            padding: const EdgeInsets.only(left: 10),
+            padding: const .only(left: 10),
             child: Text.rich(
               TextSpan(
                 children: [

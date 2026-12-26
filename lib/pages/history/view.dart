@@ -9,6 +9,7 @@ import 'package:PiliPlus/common/widgets/route_transition_coordinator.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart'
     show tabBarScrollPhysics;
+import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/history/list.dart';
 import 'package:PiliPlus/models_new/history/tab.dart';
@@ -119,7 +120,6 @@ class _HistoryPageState extends State<HistoryPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final padding = MediaQuery.viewPaddingOf(context);
     final child = Builder(builder: _buildHistoryList);
     if (widget.type != null) {
       return child;
@@ -262,8 +262,7 @@ class _HistoryPageState extends State<HistoryPage>
                     ),
                     child: MainChromeSafeArea(child: pages),
                   )
-                : Padding(
-                    padding: .only(left: padding.left, right: padding.right),
+                : ViewSafeArea.horizontal(
                     child: tabs.isEmpty
                         ? child
                         : Column(

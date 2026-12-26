@@ -1,5 +1,5 @@
-import 'package:PiliPlus/common/widgets/custom_icon.dart';
 import 'package:PiliPlus/common/widgets/flutter/list_tile.dart';
+import 'package:PiliPlus/common/widgets/icon/custom_icons.dart';
 import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
@@ -8,6 +8,7 @@ import 'package:PiliPlus/models/common/setting_type.dart';
 import 'package:PiliPlus/pages/about/view.dart';
 import 'package:PiliPlus/pages/login/controller.dart';
 import 'package:PiliPlus/pages/setting/common_setting.dart';
+import 'package:PiliPlus/pages/setting/setting_layout.dart';
 import 'package:PiliPlus/pages/setting/widgets/multi_select_dialog.dart';
 import 'package:PiliPlus/pages/settings_search/view.dart'
     show SettingsSearchResult;
@@ -133,41 +134,24 @@ class _SettingPageState extends State<SettingPage> {
           MainChromeInsets.of(context),
           EdgeInsets.only(top: topClearance),
         ),
-        child: ViewSafeArea(
-          child: _isPortrait
-              ? _buildList(theme, topClearance: topClearance)
-              : Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      flex: 4,
-                      child: _buildList(
-                        theme,
-                        topClearance: topClearance,
-                      ),
+        child: ViewSafeArea.horizontal(
+          child: SettingLayout(
+            left: _buildList(theme, topClearance: topClearance),
+            dividerColor: theme.colorScheme.outline.withValues(alpha: 0.1),
+            right: _isPortrait
+                ? null
+                : switch (_type) {
+                    .webdavSetting => const WebDavSettingPage(showAppBar: false),
+                    .about => const AboutPage(showAppBar: false),
+                    _ => CommonSetting(
+                      settingType: _type,
+                      showAppBar: false,
+                      focusIndex: _searchTarget?.itemIndex,
+                      focusTitle: _searchTarget?.title,
+                      focusRequestId: _searchFocusRequestId,
                     ),
-                    VerticalDivider(
-                      width: 1,
-                      color: theme.colorScheme.outline.withValues(alpha: 0.1),
-                    ),
-                    Expanded(
-                      flex: 6,
-                      child: switch (_type) {
-                        .webdavSetting => const WebDavSettingPage(
-                          showAppBar: false,
-                        ),
-                        .about => const AboutPage(showAppBar: false),
-                        _ => CommonSetting(
-                          settingType: _type,
-                          showAppBar: false,
-                          focusIndex: _searchTarget?.itemIndex,
-                          focusTitle: _searchTarget?.title,
-                          focusRequestId: _searchFocusRequestId,
-                        ),
-                      },
-                    ),
-                  ],
-                ),
+                  },
+          ),
         ),
       ),
     );
@@ -263,11 +247,11 @@ class _SettingPageState extends State<SettingPage> {
                 ),
         ),
         ListTile(
-          tileColor: _getTileColor(theme, _items.last.type),
-          onTap: () => _toPage(_items.last.type),
-          leading: _items.last.icon,
-          title: Text(_items.last.type.title, style: titleStyle),
-        ),
+              tileColor: _getTileColor(theme, _items.last.type),
+              onTap: () => _toPage(_items.last.type),
+              leading: _items.last.icon,
+              title: Text(_items.last.type.title, style: titleStyle),
+            ),
       ],
     );
   }

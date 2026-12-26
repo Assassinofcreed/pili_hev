@@ -6,6 +6,7 @@ import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
+import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/fav/fav_pgc/list.dart';
 import 'package:PiliPlus/pages/fav/pgc/controller.dart';
@@ -83,16 +84,23 @@ class _FavPgcChildPageState extends State<FavPgcChildPage>
               controller: _favPgcController.scrollController,
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
-                SliverPadding(
-                  padding: MainChromeInsets.resolveScrollPadding(
-                    context,
-                    current: EdgeInsets.only(bottom: padding.bottom + 100),
-                    liquidMinimum: const EdgeInsets.only(bottom: 16),
+                if (PiliGlass.enabled)
+                  SliverPadding(
+                    padding: MainChromeInsets.resolveScrollPadding(
+                      context,
+                      current: EdgeInsets.only(bottom: padding.bottom + 100),
+                      liquidMinimum: const EdgeInsets.only(bottom: 16),
+                    ),
+                    sliver: Obx(
+                      () => _buildBody(_favPgcController.loadingState.value),
+                    ),
+                  )
+                else
+                  ViewSliverSafeArea.bottom(
+                    sliver: Obx(
+                      () => _buildBody(_favPgcController.loadingState.value),
+                    ),
                   ),
-                  sliver: Obx(
-                    () => _buildBody(_favPgcController.loadingState.value),
-                  ),
-                ),
               ],
             ),
           ),

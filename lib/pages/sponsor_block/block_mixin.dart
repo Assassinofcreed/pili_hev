@@ -281,7 +281,7 @@ mixin BlockMixin on GetxController {
     _jumpClock
       ..reset()
       ..start();
-    await seekTo(Duration(milliseconds: t));
+    await onSeek(Duration(milliseconds: t));
   }
 
   Future<void> _perform(Jump jump) async {
@@ -334,7 +334,7 @@ mixin BlockMixin on GetxController {
   Future<void> onSkip(SegmentModel item, {bool isSkip = true}) async {
     if (item.action == ActionType.full) return;
     if (!isSkip || item.action == ActionType.poi) {
-      await seekTo(Duration(milliseconds: item.segment.$1));
+      await onSeek(Duration(milliseconds: item.segment.$1));
       return;
     }
     final t = currPosInMilliseconds;
@@ -409,7 +409,7 @@ mixin BlockMixin on GetxController {
 
   Widget buildItem(Object item, Animation<double> animation) =>
       throw UnimplementedError();
-  Future<void>? seekTo(Duration duration);
+  Future<void>? onSeek(Duration duration);
   void _showBlockToast(String msg) {
     SmartDialog.showToast(
       msg,
@@ -643,7 +643,7 @@ mixin BlockMixin on GetxController {
         .firstOrNull;
     void go(SegmentModel s) {
       Get.back();
-      seekTo(Duration(milliseconds: s.segment.$1));
+      onSeek(Duration(milliseconds: s.segment.$1));
     }
 
     showDialog(

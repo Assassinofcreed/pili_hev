@@ -251,7 +251,6 @@ class ShutdownTimerService {
 
   void showScheduleExitDialog(
     BuildContext context, {
-    required bool isFullScreen,
     bool isLive = false,
     bool showTimeSelection = true,
   }) {

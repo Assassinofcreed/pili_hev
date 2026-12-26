@@ -1,7 +1,6 @@
 import 'package:PiliPlus/http/sponsor_block.dart';
 import 'package:PiliPlus/http/sponsor_block_label.dart';
 import 'package:PiliPlus/pages/sponsor_block/skip_options.dart';
-import 'package:PiliPlus/utils/accounts/account_manager/account_mgr.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -153,7 +152,6 @@ class _SkipSettingsState extends State<SkipSettings> {
     if (target.isEmpty) return;
     final oldPrimary = _normalizeServer(Pref.blockServer);
     await GStorage.setting.put(SettingBoxKey.blockServer, target);
-    AccountManager.blockServer = target;
     final next = opt.mirrors
         .map(_normalizeServer)
         .where((m) => m.isNotEmpty && m != target)

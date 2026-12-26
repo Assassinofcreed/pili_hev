@@ -68,42 +68,33 @@ class HistoryItem extends StatelessWidget {
                         : item.covers?.firstOrNull,
                     borderRadius: Style.mdRadius,
                     mode: SeamlessTransitionMode.coverToPlayer,
-                    child: AspectRatio(
-                      aspectRatio: Style.aspectRatio,
-                      child: LayoutBuilder(
-                      builder: (context, boxConstraints) {
-                        double maxWidth = boxConstraints.maxWidth;
-                        double maxHeight = boxConstraints.maxHeight;
-                        return Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            NetworkImgLayer(
-                              src: item.cover?.isNotEmpty == true
-                                  ? item.cover
-                                  : item.covers?.firstOrNull ?? '',
-                              width: maxWidth,
-                              height: maxHeight,
-                            ),
-                            if (business != 'pgc' &&
-                                business != 'live' &&
-                                business != 'cheese')
-                              SponsorBlockCoverBadge(
-                                bvid: item.history.bvid,
-                                aid: item.history.oid,
-                              ),
-                            ?item.label,
-                            if (hasDuration)
-                              ...item.progressIndicator(theme.colorScheme),
-                            Positioned.fill(
-                              child: selectMask(
-                                theme.colorScheme,
-                                item.checked,
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        NetworkImgLayer(
+                          width: 160,
+                          height: 100,
+                          src: item.cover?.isNotEmpty == true
+                              ? item.cover
+                              : item.covers?.firstOrNull ?? '',
+                        ),
+                        if (business != 'pgc' &&
+                            business != 'live' &&
+                            business != 'cheese')
+                          SponsorBlockCoverBadge(
+                            bvid: item.history.bvid,
+                            aid: item.history.oid,
+                          ),
+                        ?item.label,
+                        if (hasDuration)
+                          ...item.progressIndicator(theme.colorScheme),
+                        Positioned.fill(
+                          child: selectMask(
+                            theme.colorScheme,
+                            item.checked,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(width: 10),

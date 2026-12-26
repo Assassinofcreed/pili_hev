@@ -42,7 +42,7 @@ class _SubPageState extends State<SubPage> with GridMixin {
             slivers: [
               if (topClearance > 0)
                 SliverToBoxAdapter(child: SizedBox(height: topClearance)),
-              ViewSliverSafeArea(
+              ViewSliverSafeArea.all(
                 sliver: Obx(
                   () => _buildBody(_subController.loadingState.value),
                 ),

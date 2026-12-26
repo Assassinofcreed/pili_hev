@@ -1,11 +1,16 @@
 import 'dart:math' show pi;
+import 'dart:ui' show Color;
 
+import 'package:flutter/animation.dart'
+    show Tween, Curves, Curve, ConstantTween;
 import 'package:flutter/foundation.dart' show objectRuntimeType;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart' show Matrix4, Rect;
 
 enum DanmakuItemType { scroll, top, bottom, special }
 
 enum DanmakuCountPosition { hidden, head, tail }
+
+const _white = Color(0xFFFFFFFF);
 
 class DanmakuContentItem<T> {
   /// 弹幕文本
@@ -36,7 +41,7 @@ class DanmakuContentItem<T> {
 
   DanmakuContentItem(
     this.text, {
-    this.color = Colors.white,
+    this.color = _white,
     this.type = DanmakuItemType.scroll,
     this.selfSend = false,
     this.isColorful = false,

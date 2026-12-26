@@ -33,7 +33,6 @@ class PlDanmaku extends StatefulWidget {
   final bool isPipMode;
   final bool isFullScreen;
   final bool isFileSource;
-  final Size size;
   final DanmakuMaskInfo? mask;
 
   const PlDanmaku({
@@ -44,7 +43,6 @@ class PlDanmaku extends StatefulWidget {
     this.isPipMode = false,
     required this.isFullScreen,
     required this.isFileSource,
-    required this.size,
     this.mask,
   });
 
@@ -127,6 +125,9 @@ class _PlDanmakuState extends State<PlDanmaku>
           speed: playerController.playbackSpeed,
         ),
       );
+    }
+    if (widget.cid != oldWidget.cid) {
+      _plDanmakuController.reset(widget.cid);
     }
   }
 
@@ -459,7 +460,6 @@ class _PlDanmakuState extends State<PlDanmaku>
                 playerController.danmakuController = _controller = e;
               },
               option: option,
-              size: widget.size,
             ),
           );
           return ValueListenableBuilder<ui.Image?>(
@@ -489,7 +489,6 @@ class _PlDanmakuState extends State<PlDanmaku>
         createdController: (e) =>
             playerController.danmakuController = _controller = e,
         option: option,
-        size: widget.size,
       ),
     ),
   );

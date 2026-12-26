@@ -1,3 +1,22 @@
+// ignore_for_file: library_private_types_in_public_api
+
+/*
+ * This file is part of PiliPlus
+ *
+ * PiliPlus is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * PiliPlus is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with PiliPlus.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
 import 'dart:math' as math;
 
 import 'package:PiliPlus/common/widgets/slotted_layout_helper.dart';
@@ -62,26 +81,28 @@ class ScaffoldLayout
   };
 
   @override
-  SlottedContainerRenderObjectMixin<ScaffoldType, RenderBox> createRenderObject(
-    BuildContext context,
-  ) {
-    return RenderScaffoldLayout(extendBodyBehindAppBar);
+  _RenderScaffoldLayout createRenderObject(BuildContext context) {
+    return _RenderScaffoldLayout(
+      extendBodyBehindAppBar: extendBodyBehindAppBar,
+    );
   }
 
   @override
   void updateRenderObject(
     BuildContext context,
-    covariant RenderScaffoldLayout renderObject,
+    _RenderScaffoldLayout renderObject,
   ) {
     renderObject.extendBodyBehindAppBar = extendBodyBehindAppBar;
   }
 }
 
-class RenderScaffoldLayout extends RenderBox
+class _RenderScaffoldLayout extends RenderBox
     with
         SlottedContainerRenderObjectMixin<ScaffoldType, RenderBox>,
         SlottedLayoutMixin {
-  RenderScaffoldLayout(this._extendBodyBehindAppBar);
+  _RenderScaffoldLayout({
+    required this._extendBodyBehindAppBar,
+  });
 
   bool _extendBodyBehindAppBar;
   bool get extendBodyBehindAppBar => _extendBodyBehindAppBar;
@@ -115,7 +136,7 @@ class RenderScaffoldLayout extends RenderBox
       ).height;
       setOffset(appBar, .zero);
 
-      if (extendBodyBehindAppBar) {
+      if (_extendBodyBehindAppBar) {
         bodyOffset = .zero;
         bodyConstraints = constraints;
       } else {
@@ -154,7 +175,7 @@ class RenderScaffoldLayout extends RenderBox
       }
     }
 
-    if (extendBodyBehindAppBar) {
+    if (_extendBodyBehindAppBar) {
       doPaint(body);
       doPaint(appBar);
     } else {

@@ -1,6 +1,7 @@
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/liquid_glass/pili_glass.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
+import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/search/search_type.dart';
 import 'package:PiliPlus/models/search/result.dart';
@@ -59,11 +60,9 @@ abstract class CommonSearchPanelState<
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           ?header,
-          SliverPadding(
-            padding: EdgeInsets.only(
-              top: header == null ? topInset : 0,
-              bottom: MediaQuery.viewPaddingOf(context).bottom + 100,
-            ),
+          if (topInset > 0 && header == null)
+            SliverToBoxAdapter(child: SizedBox(height: topInset)),
+          ViewSliverSafeArea.bottom(
             sliver: Obx(() => _buildBody(controller.loadingState.value)),
           ),
         ],

@@ -80,14 +80,14 @@ class CommonSetting extends StatefulWidget {
 }
 
 class _CommonSettingState extends State<CommonSetting> {
-  late EdgeInsets padding;
   late List<SettingsModel> settings;
   GlobalKey _focusKey = GlobalKey();
+  late EdgeInsets padding;
   Timer? _highlightTimer;
   int? _resolvedFocusIndex;
   bool _highlighted = false;
 
-  void _initSetting() {
+  void _initSettings() {
     settings = widget.settingType.settings;
   }
 
@@ -148,7 +148,7 @@ class _CommonSettingState extends State<CommonSetting> {
   @override
   void initState() {
     super.initState();
-    _initSetting();
+    _initSettings();
     _prepareFocus();
   }
 
@@ -156,7 +156,7 @@ class _CommonSettingState extends State<CommonSetting> {
   void didUpdateWidget(CommonSetting oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.settingType != oldWidget.settingType) {
-      _initSetting();
+      _initSettings();
     }
     if (widget.settingType != oldWidget.settingType ||
         widget.focusIndex != oldWidget.focusIndex ||

@@ -59,38 +59,29 @@ class VideoCardHLater extends StatelessWidget {
                 cover: videoItem.pic,
                 borderRadius: Style.mdRadius,
                 mode: SeamlessTransitionMode.coverToPlayer,
-                child: AspectRatio(
-                  aspectRatio: Style.aspectRatio,
-                  child: LayoutBuilder(
-                  builder: (context, boxConstraints) {
-                    final double maxWidth = boxConstraints.maxWidth;
-                    final double maxHeight = boxConstraints.maxHeight;
-                    return Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        NetworkImgLayer(
-                          src: videoItem.pic,
-                          width: maxWidth,
-                          height: maxHeight,
-                          cacheWidth: videoItem.dimension?.cacheWidth,
-                        ),
-                        if (videoItem.isPugv != true && videoItem.isPgc != true)
-                          SponsorBlockCoverBadge(
-                            bvid: videoItem.bvid,
-                            aid: videoItem.aid,
-                          ),
-                        ?videoItem.label,
-                        ...videoItem.progressIndicator(theme.colorScheme),
-                        Positioned.fill(
-                          child: selectMask(
-                            theme.colorScheme,
-                            videoItem.checked,
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    NetworkImgLayer(
+                      width: 160,
+                      height: 100,
+                      src: videoItem.pic,
+                      isCacheWidth: videoItem.dimension?.isCacheWidth ?? true,
+                    ),
+                    if (videoItem.isPugv != true && videoItem.isPgc != true)
+                      SponsorBlockCoverBadge(
+                        bvid: videoItem.bvid,
+                        aid: videoItem.aid,
+                      ),
+                    ?videoItem.label,
+                    ...videoItem.progressIndicator(theme.colorScheme),
+                    Positioned.fill(
+                      child: selectMask(
+                        theme.colorScheme,
+                        videoItem.checked,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(width: 10),
