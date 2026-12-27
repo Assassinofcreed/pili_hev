@@ -96,56 +96,18 @@ class NetworkImgLayer extends StatelessWidget {
       color: reduce ? reduceLuxColor : null,
     );
     if (!SeamlessVideoCoverSource.matches(context, src!)) return image;
-    final w = width;
-    final h = height;
-    if (w != null && h != null) {
-      int? memCacheWidth, memCacheHeight;
-      if (w <= h) {
-        memCacheWidth = w.cacheSize(context);
-      } else {
-        memCacheHeight = h.cacheSize(context);
-      }
-      return SeamlessVideoCoverSource(
-        cover: src!,
-        provider: ResizeImage.resizeIfNeeded(
-          memCacheWidth,
-          memCacheHeight,
-          CachedNetworkImageProvider(imageUrl),
-        ),
-        imageSize: Size(w, h),
-        fit: fit,
-        alignment: alignment,
-        borderRadius: borderRadius,
-        tint: reduce ? reduceLuxColor : null,
-        child: image,
-      );
-    }
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final size = constraints.biggest;
-        int? memCacheWidth, memCacheHeight;
-        if (isCacheWidth && size.isFinite && size.width > 0 && size.height > 0) {
-          if (size.width <= size.height) {
-            memCacheWidth = size.width.cacheSize(context);
-          } else {
-            memCacheHeight = size.height.cacheSize(context);
-          }
-        }
-        return SeamlessVideoCoverSource(
-          cover: src!,
-          provider: ResizeImage.resizeIfNeeded(
-            memCacheWidth,
-            memCacheHeight,
-            CachedNetworkImageProvider(imageUrl),
-          ),
-          imageSize: size.isFinite ? size : Size.zero,
-          fit: fit,
-          alignment: alignment,
-          borderRadius: borderRadius,
-          tint: reduce ? reduceLuxColor : null,
-          child: image,
-        );
-      },
+    return SeamlessVideoCoverSource(
+      cover: src!,
+      provider: CachedNetworkImageProvider(imageUrl),
+      imageSize: width != null && height != null
+          ? Size(width!, height!)
+          : Size.zero,
+      resizeCacheWidth: isCacheWidth,
+      fit: fit,
+      alignment: alignment,
+      borderRadius: borderRadius,
+      tint: reduce ? reduceLuxColor : null,
+      child: image,
     );
   }
 

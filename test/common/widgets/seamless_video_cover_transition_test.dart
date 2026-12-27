@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:piliplus_share/resize_image/resize_image_provider.dart';
 
 const _cover = 'https://example.test/cover';
 const _coverColor = Color(0xFF0089DB);
@@ -767,6 +768,64 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  for (final cacheWidth in [true, false]) {
+    for (final adaptive in [true, false]) {
+      testWidgets(
+        'matches ResizeImageExt cache key (cacheWidth=$cacheWidth, adaptive=$adaptive)',
+        (tester) async {
+          tester.view.devicePixelRatio = 2;
+          tester.view.physicalSize = const Size(720, 480);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          addTearDown(tester.view.resetPhysicalSize);
+
+          const baseProvider = _TestImageProvider(_coverColor);
+          const cardSize = Size(160, 100);
+          final cachedProvider = ResizeImageExt(
+            baseProvider,
+            width: cacheWidth ? cardSize.width : null,
+            height: cacheWidth ? null : cardSize.height,
+          );
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: Center(
+                  child: SizedBox.fromSize(
+                    size: cardSize,
+                    child: SeamlessVideoCardSource(
+                      cover: _cover,
+                      borderRadius: BorderRadius.zero,
+                      child: SeamlessVideoCoverSource(
+                        cover: _cover,
+                        provider: baseProvider,
+                        imageSize: adaptive ? Size.zero : cardSize,
+                        resizeCacheWidth: cacheWidth,
+                        fit: BoxFit.cover,
+                        alignment: Alignment.center,
+                        borderRadius: BorderRadius.zero,
+                        child: Image(
+                          image: cachedProvider,
+                          width: adaptive ? null : cardSize.width,
+                          height: adaptive ? null : cardSize.height,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final tag = await _prepare(tester);
+          expect(tag, isNotNull);
+          coordinator.complete(tag);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
 }
 
 Future<void> _showSource(

@@ -19,6 +19,8 @@ import 'package:flutter/rendering.dart'
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:get/get_navigation/src/routes/default_route.dart';
+import 'package:piliplus_share/resize_image/resize_image_provider.dart'
+    show ResizeImageExt;
 
 const seamlessVideoTransitionDuration = Duration(milliseconds: 420);
 const seamlessVideoTransitionReverseDuration = Duration(milliseconds: 380);
@@ -35,6 +37,7 @@ class SeamlessVideoCoverSource extends StatefulWidget {
     required this.cover,
     required this.provider,
     required this.imageSize,
+    this.resizeCacheWidth,
     required this.fit,
     required this.alignment,
     required this.borderRadius,
@@ -51,6 +54,7 @@ class SeamlessVideoCoverSource extends StatefulWidget {
   final String cover;
   final ImageProvider provider;
   final Size imageSize;
+  final bool? resizeCacheWidth;
   final BoxFit fit;
   final Alignment alignment;
   final BorderRadius borderRadius;
@@ -86,12 +90,31 @@ class _SeamlessVideoCoverSourceState extends State<SeamlessVideoCoverSource> {
 
   Future<_VideoTransitionCover?> capture() async {
     final source = widget;
+    final rect = _globalPaintRect(context);
+    if (rect == null || rect.isEmpty) return null;
+
+    final hasExplicitSize =
+        source.imageSize.width > 0 && source.imageSize.height > 0;
+    final ImageProvider effectiveProvider;
+    if (source.resizeCacheWidth case final cacheWidth?) {
+      final resolvedSize = hasExplicitSize ? source.imageSize : rect.size;
+      final resized = ResizeImageExt(source.provider);
+      if (cacheWidth) {
+        resized.width = resolvedSize.width;
+      } else {
+        resized.height = resolvedSize.height;
+      }
+      effectiveProvider = resized;
+    } else {
+      effectiveProvider = source.provider;
+    }
+
     final configuration = createLocalImageConfiguration(
       context,
-      size: source.imageSize,
+      size: hasExplicitSize ? source.imageSize : null,
     );
     // Resolve only a decoded image. A pending image must not delay navigation.
-    final status = await source.provider.obtainCacheStatus(
+    final status = await effectiveProvider.obtainCacheStatus(
       configuration: configuration,
       handleError: (_, _) {},
     );
@@ -103,8 +126,6 @@ class _SeamlessVideoCoverSourceState extends State<SeamlessVideoCoverSource> {
         !(status.live || status.keepAlive)) {
       return null;
     }
-    final rect = _globalPaintRect(context);
-    if (rect == null) return null;
 
     ui.Image? image;
     final listener = ImageStreamListener(
@@ -114,7 +135,7 @@ class _SeamlessVideoCoverSourceState extends State<SeamlessVideoCoverSource> {
       },
       onError: (_, _) {},
     );
-    source.provider.resolve(configuration)
+    effectiveProvider.resolve(configuration)
       ..addListener(listener)
       ..removeListener(listener);
     final decoded = image;
